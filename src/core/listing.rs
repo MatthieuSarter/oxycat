@@ -35,6 +35,8 @@ pub enum SortKey {
     Size,
     /// Share of the size in its catalog's total.
     Share,
+    /// Share of the size in its parent folder's total.
+    ParentShare,
     /// Modification date.
     Date,
     /// Parent folder path.
@@ -89,9 +91,8 @@ pub fn sort_rows(rows: &mut [HitRow], key: SortKey, ascending: bool) {
         let primary = match key {
             SortKey::Name => Ordering::Equal,
             SortKey::Size => a.entry.size.cmp(&b.entry.size),
-            // a.size / a.total against b.size / b.total, exactly.
-            SortKey::Share => (u128::from(a.entry.size.unwrap_or(0)) * u128::from(b.catalog_bytes))
-                .cmp(&(u128::from(b.entry.size.unwrap_or(0)) * u128::from(a.catalog_bytes))),
+            SortKey::Share => cmp_share(a, b, |h| h.catalog_bytes),
+            SortKey::ParentShare => cmp_share(a, b, |h| h.parent_bytes),
             SortKey::Date => a.entry.mtime.cmp(&b.entry.mtime),
             SortKey::Path => a.path.to_lowercase().cmp(&b.path.to_lowercase()),
             SortKey::Catalog => a.catalog_name.to_lowercase().cmp(&b.catalog_name.to_lowercase()),
@@ -101,13 +102,19 @@ pub fn sort_rows(rows: &mut [HitRow], key: SortKey, ascending: bool) {
     });
 }
 
+/// Compares the shares `a.size / total(a)` and `b.size / total(b)` exactly.
+fn cmp_share(a: &Hit, b: &Hit, total: impl Fn(&Hit) -> u64) -> Ordering {
+    let size = |h: &Hit| u128::from(h.entry.size.unwrap_or(0));
+    (size(a) * u128::from(total(b))).cmp(&(size(b) * u128::from(total(a))))
+}
+
 /// Sorts folder entries by a column, folders always first; ties are broken by name.
 pub fn sort_entries(entries: &mut [Entry], key: SortKey, ascending: bool) {
     entries.sort_by_cached_key(|e| (!e.is_dir, fold(&e.name)));
     entries.sort_by(|a, b| {
         let primary = match key {
             // Entries of one catalog: the share follows the size.
-            SortKey::Size | SortKey::Share => a.size.cmp(&b.size),
+            SortKey::Size | SortKey::Share | SortKey::ParentShare => a.size.cmp(&b.size),
             SortKey::Date => a.mtime.cmp(&b.mtime),
             SortKey::Name | SortKey::Path | SortKey::Catalog => Ordering::Equal,
         };
@@ -152,14 +159,29 @@ pub fn folder_totals<S: std::hash::BuildHasher>(
     totals
 }
 
-/// Share of `size` in `total`, in tenths of a percent (0 to 1000), rounded half up; 0 for an empty total.
+/// 100 % in [`share_ppb`] units.
+pub const SHARE_FULL: u64 = 1_000_000_000;
+
+/// Share of `size` in `total`, in parts per billion (0 to [`SHARE_FULL`]); 0 for an empty total. Fine enough to scale
+/// a gauge to the largest of many tiny shares.
 #[must_use]
-pub fn share_permille(size: Option<u64>, total: u64) -> u16 {
+pub fn share_ppb(size: Option<u64>, total: u64) -> u64 {
     if total == 0 {
         return 0;
     }
-    let permille = (u128::from(size.unwrap_or(0)) * 1000 + u128::from(total) / 2) / u128::from(total);
-    u16::try_from(permille.min(1000)).unwrap_or(1000)
+    let ppb = u128::from(size.unwrap_or(0)) * u128::from(SHARE_FULL) / u128::from(total);
+    u64::try_from(ppb).unwrap_or(SHARE_FULL).min(SHARE_FULL)
+}
+
+/// `part` of `whole` in tenths of a percent (0 to 1000), rounded half up; 0 for an empty whole. Gives the label of a
+/// share (`whole` = [`SHARE_FULL`]) and the fill of a gauge scaled to the largest share (`whole` = that share).
+#[must_use]
+pub fn permille(part: u64, whole: u64) -> u16 {
+    if whole == 0 {
+        return 0;
+    }
+    let p = (u128::from(part) * 1000 + u128::from(whole) / 2) / u128::from(whole);
+    u16::try_from(p.min(1000)).unwrap_or(1000)
 }
 
 /// Color of a share bar: green at 0, yellow at 50 %, red at 100 %, blended in between.
@@ -309,8 +331,8 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     use super::{
-        DirTree, HitRow, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, folder_totals,
-        format_timestamp, hit_rows, ids_by_catalog, rows_to_tsv, selection_total, share_permille, share_rgb,
+        DirTree, HitRow, NEWLINE, SHARE_FULL, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, folder_totals,
+        format_timestamp, hit_rows, ids_by_catalog, permille, rows_to_tsv, selection_total, share_ppb, share_rgb,
         sort_entries, sort_rows, tree_key, tree_text, visible_tree, volume_names,
     };
     use crate::catalog::store::CatalogInfo;
@@ -348,11 +370,15 @@ mod tests {
 
     #[test]
     fn share_rounded_and_colored() {
-        assert_eq!(share_permille(Some(1), 3), 333);
-        assert_eq!(share_permille(Some(2), 3), 667);
-        assert_eq!(share_permille(None, 3), 0);
-        assert_eq!(share_permille(Some(5), 0), 0);
-        assert_eq!(share_permille(Some(u64::MAX), u64::MAX), 1000);
+        assert_eq!(share_ppb(Some(1), 3), 333_333_333);
+        assert_eq!(share_ppb(None, 3), 0);
+        assert_eq!(share_ppb(Some(5), 0), 0);
+        assert_eq!(share_ppb(Some(u64::MAX), u64::MAX), SHARE_FULL);
+        assert_eq!(permille(share_ppb(Some(2), 3), SHARE_FULL), 667);
+        // A gauge scaled to the largest share: 5 % fills it, 2,5 % half fills it.
+        assert_eq!(permille(share_ppb(Some(5), 100), share_ppb(Some(5), 100)), 1000);
+        assert_eq!(permille(share_ppb(Some(25), 1000), share_ppb(Some(5), 100)), 500);
+        assert_eq!(permille(7, 0), 0);
         assert_eq!(share_rgb(0), [46, 160, 67]);
         assert_eq!(share_rgb(500), [230, 180, 0]);
         assert_eq!(share_rgb(1000), [210, 50, 40]);
@@ -368,6 +394,11 @@ mod tests {
         let mut rows = vec![vec![big], vec![small]];
         sort_rows(&mut rows, SortKey::Share, false);
         assert_eq!(rows[0][0].entry.name, "small");
+        // Against its parent folder, the big one weighs more.
+        rows[0][0].parent_bytes = 100;
+        rows[1][0].parent_bytes = 60;
+        sort_rows(&mut rows, SortKey::ParentShare, false);
+        assert_eq!(rows[0][0].entry.name, "big");
     }
 
     #[test]

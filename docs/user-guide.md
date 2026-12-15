@@ -109,8 +109,9 @@ move to the folder above / below, ← collapses an open folder or else goes to t
 else goes to its first sub-folder, and typing a letter goes to the next folder starting with it. Double-click a file to open it, when the
 medium is plugged in. A folder's size is the total size of the files it holds, at any depth.
 
-In both tabs, the *Share of volume* column shows each entry's size as a percentage of its catalog's total, with a bar
-going from green through yellow to red as it fills. On Windows, files show the icon of their type. The status bar tells whether the medium is
+In both tabs, the *Share of volume* column shows each entry's size as a percentage of its catalog's total; its ↔ button
+switches it to *Share of folder*, the percentage of its parent folder's total (the choice is remembered). The bars are
+scaled to the largest entry listed, which fills its bar: they go from green through yellow to red as they fill. On Windows, files show the icon of their type. The status bar tells whether the medium is
 plugged in, and where.
 
 ## Actions on entries

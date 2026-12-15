@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
-use crate::catalog::query::{child_names, dir_paths, parent_path, search_catalog};
+use crate::catalog::query::{child_names, dir_paths, entry_sizes, parent_path, search_catalog};
 use crate::catalog::store::{CatalogInfo, open_read};
 use crate::core::model::{Hit, KindFilter, SearchQuery};
 use crate::core::modes::{SearchMode, apply_mode, children_fingerprint, key};
@@ -69,6 +69,7 @@ pub fn search(
     let truncated = hits.len() > limit;
     hits.truncate(limit);
     fill_paths(&mut hits, &mut errors);
+    fill_parent_bytes(&mut hits, &mut errors);
     SearchResult { hits, truncated, errors, elapsed: started.elapsed() }
 }
 
@@ -140,6 +141,35 @@ fn fill_children(hits: &mut [Hit], errors: &mut Vec<(String, String)>) {
     }
 }
 
+/// Fills [`Hit::parent_bytes`], opening each catalog holding hits below the top once.
+fn fill_parent_bytes(hits: &mut [Hit], errors: &mut Vec<(String, String)>) {
+    let mut parents: HashMap<PathBuf, (String, Vec<i64>)> = HashMap::new();
+    for hit in hits.iter() {
+        if let Some(parent) = hit.entry.parent_id {
+            parents
+                .entry(hit.catalog_file.clone())
+                .or_insert_with(|| (hit.catalog_name.clone(), Vec::new()))
+                .1
+                .push(parent);
+        }
+    }
+    let mut sizes: HashMap<PathBuf, HashMap<i64, u64>> = HashMap::new();
+    for (file, (catalog, ids)) in parents {
+        match open_read(&file).and_then(|conn| Ok(entry_sizes(&conn, &ids)?)) {
+            Ok(found) => {
+                sizes.insert(file, found);
+            }
+            Err(e) => errors.push((catalog, format!("{e:#}"))),
+        }
+    }
+    for hit in hits.iter_mut() {
+        hit.parent_bytes = match hit.entry.parent_id {
+            None => hit.catalog_bytes,
+            Some(parent) => sizes.get(&hit.catalog_file).and_then(|s| s.get(&parent)).copied().unwrap_or(0),
+        };
+    }
+}
+
 /// Fills [`Hit::path`], opening each catalog present in `hits` once.
 fn fill_paths(hits: &mut [Hit], errors: &mut Vec<(String, String)>) {
     let mut paths: HashMap<PathBuf, HashMap<i64, String>> = HashMap::new();
@@ -193,6 +223,10 @@ mod tests {
         );
         assert!(!result.truncated);
         assert_eq!(result.errors, [] as [(String, String); 0]);
+        // Parent totals: the BD folder for A's hit, the whole catalog for B's top-level one.
+        let mut totals: Vec<(u64, u64)> = result.hits.iter().map(|h| (h.parent_bytes, h.catalog_bytes)).collect();
+        totals.sort_unstable();
+        assert_eq!(totals, [(3, 4), (6, 6)]);
     }
 
     #[test]

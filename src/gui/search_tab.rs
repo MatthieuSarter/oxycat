@@ -13,7 +13,8 @@ use super::list::{Col, FileAction, Selection, file_table};
 use crate::catalog::store::CatalogInfo;
 use crate::core::form::{FormError, SearchForm, parse_form};
 use crate::core::listing::{
-    HitRow, SortKey, hit_rows, ids_by_catalog, selection_total, share_permille, sort_rows, volume_names,
+    HitRow, SHARE_FULL, SortKey, hit_rows, ids_by_catalog, permille, selection_total, share_ppb, sort_rows,
+    volume_names,
 };
 use crate::core::model::{Hit, KindFilter};
 use crate::core::modes::SearchMode;
@@ -132,6 +133,15 @@ impl SearchTab {
         self.rows = hit_rows(hits, group && !self.mode.shows_copies());
         sort_rows(&mut self.rows, self.sort.0, self.sort.1);
         self.selection.clear();
+    }
+
+    /// Moves a sort on the share column to `key` when the column switches to it, and sorts again.
+    pub fn follow_share(&mut self, key: SortKey) {
+        if matches!(self.sort.0, SortKey::Share | SortKey::ParentShare) && self.sort.0 != key {
+            self.sort.0 = key;
+            sort_rows(&mut self.rows, self.sort.0, self.sort.1);
+            self.selection.clear();
+        }
     }
 }
 
@@ -305,10 +315,12 @@ impl OxycatApp {
 
     fn results_table(&mut self, ui: &mut egui::Ui) {
         let s = self.fmt.s;
+        let (share_title, share_key) = self.share_column();
+        let of_parent = self.settings.share_of_parent;
         let cols = [
             Col { title: s.col_name, key: SortKey::Name, width: 320.0, right: false },
             Col { title: s.col_size, key: SortKey::Size, width: 90.0, right: true },
-            Col { title: s.col_share, key: SortKey::Share, width: 130.0, right: false },
+            Col { title: share_title, key: share_key, width: 160.0, right: false },
             Col { title: s.col_date, key: SortKey::Date, width: 130.0, right: false },
             Col { title: s.col_path, key: SortKey::Path, width: 260.0, right: false },
             Col { title: s.col_catalog, key: SortKey::Catalog, width: 90.0, right: false },
@@ -317,6 +329,8 @@ impl OxycatApp {
             self.listing.catalogs.iter().map(|c| (c.file.clone(), self.locate(&c.volume).is_some())).collect();
         let fmt = &self.fmt;
         let SearchTab { rows, selection, sort, .. } = &mut self.search;
+        let ppb = |h: &Hit| share_ppb(h.entry.size, if of_parent { h.parent_bytes } else { h.catalog_bytes });
+        let largest = rows.iter().map(|r| ppb(&r[0])).max().unwrap_or(0);
         let out = file_table(
             ui,
             "search_results",
@@ -331,16 +345,19 @@ impl OxycatApp {
                 match c {
                     0 => hit.entry.name.clone(),
                     1 => hit.entry.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
-                    2 => fmt.percent(share_permille(hit.entry.size, hit.catalog_bytes)),
+                    2 => fmt.percent(permille(ppb(hit), SHARE_FULL)),
                     3 => fmt.date(hit.entry.mtime),
                     4 => hit.path.clone(),
                     _ => volume_names(&rows[i]),
                 }
             },
-            |i| share_permille(rows[i][0].entry.size, rows[i][0].catalog_bytes),
+            |i| permille(ppb(&rows[i][0]), largest),
             |i| rows[i][0].entry.is_dir,
             |i| rows[i].iter().any(|h| available.get(&h.catalog_file).copied().unwrap_or(false)),
         );
+        if out.share_switched {
+            self.switch_share();
+        }
         if out.sort_changed {
             sort_rows(&mut self.search.rows, self.search.sort.0, self.search.sort.1);
             self.search.selection.clear();

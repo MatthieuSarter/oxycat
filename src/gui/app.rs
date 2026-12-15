@@ -13,7 +13,7 @@ use super::search_tab::SearchTab;
 use super::windows::SettingsDraft;
 use crate::catalog::store::{CatalogDir, CatalogInfo, Listing};
 use crate::config::{Settings, ThemeChoice, save_settings};
-use crate::core::listing::format_timestamp;
+use crate::core::listing::{SortKey, format_timestamp};
 use crate::core::locate::{is_network_path, locate_source};
 use crate::core::model::Volume;
 use crate::core::units::{NumberFormat, format_int, format_permille, format_size};
@@ -228,6 +228,24 @@ impl OxycatApp {
             ThemeChoice::Dark => egui::ThemePreference::Dark,
             ThemeChoice::Auto => egui::ThemePreference::System,
         });
+    }
+
+    /// Title and sort key of the share column, after the total the user chose.
+    pub(super) fn share_column(&self) -> (&'static str, SortKey) {
+        if self.settings.share_of_parent {
+            (self.fmt.s.col_share_parent, SortKey::ParentShare)
+        } else {
+            (self.fmt.s.col_share, SortKey::Share)
+        }
+    }
+
+    /// Switches the share column between the catalog's and the parent folder's total, in both tabs.
+    pub(super) fn switch_share(&mut self) {
+        self.settings.share_of_parent = !self.settings.share_of_parent;
+        self.save_settings();
+        let key = self.share_column().1;
+        self.folders.follow_share(key);
+        self.search.follow_share(key);
     }
 
     pub(super) fn save_settings(&mut self) {

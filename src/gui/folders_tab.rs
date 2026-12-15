@@ -9,8 +9,8 @@ use super::list::{Col, CopyWhat, FileAction, Selection, file_table, paint_folder
 use crate::catalog::query::{ancestors, children, dir_tree, subtree_dirs};
 use crate::catalog::store::{CatalogInfo, open_read};
 use crate::core::listing::{
-    DirTree, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, rows_to_tsv, selection_total,
-    share_permille, sort_entries, tree_key, tree_text, visible_tree,
+    DirTree, NEWLINE, SHARE_FULL, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, permille, rows_to_tsv,
+    selection_total, share_ppb, sort_entries, tree_key, tree_text, visible_tree,
 };
 use crate::core::locate::{entry_path, join_stored};
 use crate::core::model::Entry;
@@ -101,6 +101,14 @@ impl FoldersTab {
             self.scroll_to = Some(pos);
         }
         Ok(())
+    }
+
+    /// Moves a sort on the share column to `key` when the column switches to it (the order stays: within a folder the
+    /// share follows the size).
+    pub(super) fn follow_share(&mut self, key: SortKey) {
+        if matches!(self.sort.0, SortKey::Share | SortKey::ParentShare) {
+            self.sort.0 = key;
+        }
     }
 
     /// Path of the current folder from the cataloged source, with a leading separator.
@@ -231,15 +239,21 @@ impl OxycatApp {
     /// Entries of the current folder.
     fn rows_ui(&mut self, ui: &mut egui::Ui, info: &CatalogInfo, nav: &mut Option<Nav>) {
         let s = self.fmt.s;
+        let (share_title, share_key) = self.share_column();
+        let of_parent = self.settings.share_of_parent;
         let cols = [
             Col { title: s.col_name, key: SortKey::Name, width: 420.0, right: false },
             Col { title: s.col_size, key: SortKey::Size, width: 100.0, right: true },
-            Col { title: s.col_share, key: SortKey::Share, width: 130.0, right: false },
+            Col { title: share_title, key: share_key, width: 160.0, right: false },
             Col { title: s.col_date, key: SortKey::Date, width: 140.0, right: false },
         ];
         let medium = self.locate(&info.volume).is_some();
         let fmt = &self.fmt;
         let FoldersTab { rows, selection, sort, scroll_to, .. } = &mut self.folders;
+        // The parent of every row is the current folder, whose total is theirs.
+        let total =
+            if of_parent { rows.iter().filter_map(|e| e.size).fold(0, u64::saturating_add) } else { info.bytes };
+        let largest = rows.iter().map(|e| share_ppb(e.size, total)).max().unwrap_or(0);
         let out = file_table(
             ui,
             "folder_rows",
@@ -254,14 +268,17 @@ impl OxycatApp {
                 match c {
                     0 => e.name.clone(),
                     1 => e.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
-                    2 => fmt.percent(share_permille(e.size, info.bytes)),
+                    2 => fmt.percent(permille(share_ppb(e.size, total), SHARE_FULL)),
                     _ => fmt.date(e.mtime),
                 }
             },
-            |i| share_permille(rows[i].size, info.bytes),
+            |i| permille(share_ppb(rows[i].size, total), largest),
             |i| rows[i].is_dir,
             |_| medium,
         );
+        if out.share_switched {
+            self.switch_share();
+        }
         if out.sort_changed {
             sort_entries(&mut self.folders.rows, self.folders.sort.0, self.folders.sort.1);
             self.folders.selection.clear();

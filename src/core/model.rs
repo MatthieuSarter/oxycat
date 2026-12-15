@@ -67,6 +67,8 @@ pub struct Hit {
     pub catalog_archive: bool,
     /// Total size of that catalog's files.
     pub catalog_bytes: u64,
+    /// Total size of its parent folder (of its catalog at the top); filled after the search.
+    pub parent_bytes: u64,
     /// The entry found.
     pub entry: Entry,
     /// Its folded name (for grouping and sorting).

@@ -75,12 +75,14 @@ pub(super) struct Col {
 pub(super) struct TableOutput {
     pub double_clicked: Option<usize>,
     pub sort_changed: bool,
+    /// The share column's switch was clicked.
+    pub share_switched: bool,
     pub action: Option<FileAction>,
 }
 
 /// Draws the table. `cell(row, col)` gives a cell's text, the first column being the name, drawn after a folder or
-/// file icon, and a [`SortKey::Share`] column the label of a bar filled to `share(row)` (in tenths of a percent);
-/// `is_dir(row)` picks that icon and, with `medium(row)`, drives the context menu.
+/// file icon, and a share column ([`SortKey::Share`] or [`SortKey::ParentShare`], with a switch between both in its
+/// header) the label of a bar filled to `share(row)` (in tenths of a percent); `is_dir(row)` picks that icon and, with `medium(row)`, drives the context menu.
 #[allow(clippy::too_many_arguments, reason = "plain drawing helper shared by two tabs")]
 pub(super) fn file_table(
     ui: &mut egui::Ui,
@@ -116,19 +118,7 @@ pub(super) fn file_table(
     table
         .header(22.0, |mut header| {
             for col in cols {
-                header.col(|ui| {
-                    let arrow = match *sort {
-                        (key, true) if key == col.key => " ⏶",
-                        (key, false) if key == col.key => " ⏷",
-                        _ => "",
-                    };
-                    let label =
-                        egui::Label::new(RichText::new(format!("{}{arrow}", col.title)).strong()).sense(Sense::click());
-                    if ui.add(label).clicked() {
-                        *sort = if sort.0 == col.key { (col.key, !sort.1) } else { (col.key, true) };
-                        out.sort_changed = true;
-                    }
-                });
+                header.col(|ui| header_cell(ui, s.share_switch, col, sort, &mut out));
             }
         })
         .body(|body| {
@@ -141,7 +131,7 @@ pub(super) fn file_table(
                         if c == 0 {
                             entry_icon(ui, is_dir(index), &text);
                         }
-                        if col.key == SortKey::Share {
+                        if is_share(col.key) {
                             share_bar(ui, share(index), text);
                         } else if col.right {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -195,6 +185,28 @@ pub(super) fn file_table(
             });
         });
     out
+}
+
+/// A column header: its title, which sorts by the column when clicked, and the share column's switch.
+fn header_cell(ui: &mut egui::Ui, switch_hint: &str, col: &Col, sort: &mut (SortKey, bool), out: &mut TableOutput) {
+    let arrow = match *sort {
+        (key, true) if key == col.key => " ⏶",
+        (key, false) if key == col.key => " ⏷",
+        _ => "",
+    };
+    let label = egui::Label::new(RichText::new(format!("{}{arrow}", col.title)).strong()).sense(Sense::click());
+    if ui.add(label).clicked() {
+        *sort = if sort.0 == col.key { (col.key, !sort.1) } else { (col.key, true) };
+        out.sort_changed = true;
+    }
+    if is_share(col.key) && ui.small_button("↔").on_hover_text(switch_hint).clicked() {
+        out.share_switched = true;
+    }
+}
+
+/// Whether a column is the share column.
+fn is_share(key: SortKey) -> bool {
+    matches!(key, SortKey::Share | SortKey::ParentShare)
 }
 
 /// A share bar, green to red through yellow as it fills, followed by its percentage.

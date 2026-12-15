@@ -53,6 +53,8 @@ pub struct Settings {
     pub catalogs_collapsed: bool,
     /// Whether search results identical but for their volume are shown as a single row.
     pub group_identical: bool,
+    /// Whether the share column relates sizes to the parent folder instead of the catalog.
+    pub share_of_parent: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +68,7 @@ impl Default for Settings {
             thousands_separator: None,
             catalogs_collapsed: false,
             group_identical: true,
+            share_of_parent: false,
         }
     }
 }
@@ -172,6 +175,7 @@ mod tests {
             thousands_separator: Some(" ".to_owned()),
             catalogs_collapsed: true,
             group_identical: false,
+            share_of_parent: true,
         };
         save_settings(tmp.path(), &settings).unwrap();
         assert_eq!(load_settings(tmp.path()), (settings, None));

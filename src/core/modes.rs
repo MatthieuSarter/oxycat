@@ -123,6 +123,7 @@ pub(crate) mod tests {
             catalog_file: PathBuf::from(format!("{catalog}.db")),
             catalog_archive: archive,
             catalog_bytes: 100,
+            parent_bytes: 100,
             entry: Entry { id: 1, parent_id: None, name: name.to_owned(), is_dir: size.is_none(), size, mtime: None },
             name_fold: name.to_lowercase(),
             path: String::new(),

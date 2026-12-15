@@ -70,6 +70,16 @@ pub fn child_names(conn: &Connection, ids: &[i64]) -> rusqlite::Result<HashMap<i
     Ok(names)
 }
 
+/// Sizes of the entries `ids` (a folder's is its total), by id; entries without a size are absent.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn entry_sizes(conn: &Connection, ids: &[i64]) -> rusqlite::Result<HashMap<i64, u64>> {
+    conn.prepare("SELECT id, size FROM entries WHERE size IS NOT NULL AND id IN (SELECT value FROM json_each(?1))")?
+        .query_map([json_ids(ids)], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
+}
+
 /// Ids as one JSON array parameter for `json_each`, whatever their number: SQLite caps the number of bound parameters.
 fn json_ids(ids: &[i64]) -> String {
     format!("[{}]", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
@@ -141,6 +151,7 @@ pub fn search_catalog(
             catalog_file: info.file.clone(),
             catalog_archive: info.volume.archive,
             catalog_bytes: info.bytes,
+            parent_bytes: 0,
             entry: entry_from_row(r)?,
             name_fold: r.get(6)?,
             path: String::new(),
