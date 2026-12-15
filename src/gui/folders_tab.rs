@@ -43,6 +43,8 @@ pub(super) struct FoldersTab {
     expanded: HashSet<Option<i64>>,
     /// Scroll the tree to the current folder on the next frame.
     tree_scroll: bool,
+    /// Vertical scroll offset of the tree at the last frame.
+    tree_offset: f32,
 }
 
 /// A navigation requested during drawing, applied afterwards.
@@ -66,6 +68,7 @@ impl FoldersTab {
             tree_of: None,
             expanded: HashSet::new(),
             tree_scroll: false,
+            tree_offset: 0.0,
         }
     }
 
@@ -168,18 +171,23 @@ impl OxycatApp {
     /// Folder tree of the catalog: a click shows a folder, the arrow expands or collapses it.
     #[allow(clippy::cast_precision_loss, reason = "row counts and depths are far below f32 precision limits")]
     fn tree_ui(&mut self, ui: &mut egui::Ui, root: &str, nav: &mut Option<Nav>) {
-        let FoldersTab { tree, expanded, dir, tree_scroll, .. } = &mut self.folders;
+        let FoldersTab { tree, expanded, dir, tree_scroll, tree_offset, .. } = &mut self.folders;
         let rows = visible_tree(root, tree, expanded);
         let row_height = ui.spacing().interact_size.y;
         let mut area = egui::ScrollArea::both().id_salt("folder_tree_scroll").auto_shrink(false);
         if std::mem::take(tree_scroll)
             && let Some(i) = rows.iter().position(|r| r.id == *dir)
         {
+            // Only scroll when the current folder is out of view (e.g. reached from a search result):
+            // a folder clicked in the tree is already visible, and recentering on it is jarring.
             let row_step = row_height + ui.spacing().item_spacing.y;
-            area = area.vertical_scroll_offset((i as f32 * row_step - ui.available_height() / 2.0).max(0.0));
+            let (top, view) = (i as f32 * row_step, ui.available_height());
+            if top < *tree_offset || top + row_height > *tree_offset + view {
+                area = area.vertical_scroll_offset((top - view / 2.0).max(0.0));
+            }
         }
         let mut toggle = None;
-        area.show_rows(ui, row_height, rows.len(), |ui, range| {
+        let output = area.show_rows(ui, row_height, rows.len(), |ui, range| {
             for row in &rows[range] {
                 let open = expanded.contains(&row.id);
                 let inner = ui.horizontal(|ui| {
@@ -208,6 +216,7 @@ impl OxycatApp {
                 paint_connectors(ui, row, open, inner.response.rect, inner.inner);
             }
         });
+        *tree_offset = output.state.clamped_offset().y;
         if let Some(id) = toggle
             && !expanded.remove(&id)
         {
