@@ -9,8 +9,8 @@ use super::list::{Col, CopyWhat, FileAction, Selection, file_table, paint_folder
 use crate::catalog::query::{ancestors, children, dir_tree, subtree_dirs};
 use crate::catalog::store::{CatalogInfo, open_read};
 use crate::core::listing::{
-    DirTree, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, rows_to_tsv, selection_total, sort_entries,
-    tree_key, tree_text, visible_tree,
+    DirTree, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, rows_to_tsv, selection_total,
+    share_permille, sort_entries, tree_key, tree_text, visible_tree,
 };
 use crate::core::locate::{entry_path, join_stored};
 use crate::core::model::Entry;
@@ -234,6 +234,7 @@ impl OxycatApp {
         let cols = [
             Col { title: s.col_name, key: SortKey::Name, width: 420.0, right: false },
             Col { title: s.col_size, key: SortKey::Size, width: 100.0, right: true },
+            Col { title: s.col_share, key: SortKey::Share, width: 130.0, right: false },
             Col { title: s.col_date, key: SortKey::Date, width: 140.0, right: false },
         ];
         let medium = self.locate(&info.volume).is_some();
@@ -253,9 +254,11 @@ impl OxycatApp {
                 match c {
                     0 => e.name.clone(),
                     1 => e.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
+                    2 => fmt.percent(share_permille(e.size, info.bytes)),
                     _ => fmt.date(e.mtime),
                 }
             },
+            |i| share_permille(rows[i].size, info.bytes),
             |i| rows[i].is_dir,
             |_| medium,
         );

@@ -53,6 +53,14 @@ pub fn upgrade(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Total size of the catalog's files: the top-level files and folders (which hold their own totals).
+///
+/// # Errors
+/// Any SQLite error.
+pub fn total_size(conn: &Connection) -> rusqlite::Result<u64> {
+    conn.query_row("SELECT coalesce(sum(size), 0) FROM entries WHERE parent_id IS NULL", [], |r| r.get(0))
+}
+
 /// Stores in the `size` of every folder the total size of the files below it, at any depth.
 ///
 /// # Errors

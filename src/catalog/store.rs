@@ -9,7 +9,7 @@ use std::time::SystemTime;
 use anyhow::{Context, bail};
 use rusqlite::{Connection, OpenFlags};
 
-use super::schema::{SCHEMA_VERSION, read_volume, upgrade};
+use super::schema::{SCHEMA_VERSION, read_volume, total_size, upgrade};
 use crate::core::model::Volume;
 use crate::core::names::catalog_file_stem;
 
@@ -26,6 +26,8 @@ pub struct CatalogInfo {
     pub file: PathBuf,
     /// Its volume row.
     pub volume: Volume,
+    /// Total size of its files.
+    pub bytes: u64,
     /// Last modification time of the file.
     pub modified: SystemTime,
 }
@@ -131,8 +133,9 @@ impl CatalogDir {
             upgrade_if_old(&path);
             let info = open_read(&path).and_then(|conn| {
                 let volume = read_volume(&conn)?;
+                let bytes = total_size(&conn)?;
                 let modified = std::fs::metadata(&path)?.modified()?;
-                Ok(CatalogInfo { file: path.clone(), volume, modified })
+                Ok(CatalogInfo { file: path.clone(), volume, bytes, modified })
             });
             match info {
                 Ok(info) => listing.catalogs.push(info),

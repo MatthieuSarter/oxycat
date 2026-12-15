@@ -33,6 +33,8 @@ pub enum SortKey {
     Name,
     /// Size (a folder's is the total size of its files, at any depth).
     Size,
+    /// Share of the size in its catalog's total.
+    Share,
     /// Modification date.
     Date,
     /// Parent folder path.
@@ -87,6 +89,9 @@ pub fn sort_rows(rows: &mut [HitRow], key: SortKey, ascending: bool) {
         let primary = match key {
             SortKey::Name => Ordering::Equal,
             SortKey::Size => a.entry.size.cmp(&b.entry.size),
+            // a.size / a.total against b.size / b.total, exactly.
+            SortKey::Share => (u128::from(a.entry.size.unwrap_or(0)) * u128::from(b.catalog_bytes))
+                .cmp(&(u128::from(b.entry.size.unwrap_or(0)) * u128::from(a.catalog_bytes))),
             SortKey::Date => a.entry.mtime.cmp(&b.entry.mtime),
             SortKey::Path => a.path.to_lowercase().cmp(&b.path.to_lowercase()),
             SortKey::Catalog => a.catalog_name.to_lowercase().cmp(&b.catalog_name.to_lowercase()),
@@ -101,7 +106,8 @@ pub fn sort_entries(entries: &mut [Entry], key: SortKey, ascending: bool) {
     entries.sort_by_cached_key(|e| (!e.is_dir, fold(&e.name)));
     entries.sort_by(|a, b| {
         let primary = match key {
-            SortKey::Size => a.size.cmp(&b.size),
+            // Entries of one catalog: the share follows the size.
+            SortKey::Size | SortKey::Share => a.size.cmp(&b.size),
             SortKey::Date => a.mtime.cmp(&b.mtime),
             SortKey::Name | SortKey::Path | SortKey::Catalog => Ordering::Equal,
         };
@@ -144,6 +150,30 @@ pub fn folder_totals<S: std::hash::BuildHasher>(
         }
     }
     totals
+}
+
+/// Share of `size` in `total`, in tenths of a percent (0 to 1000), rounded half up; 0 for an empty total.
+#[must_use]
+pub fn share_permille(size: Option<u64>, total: u64) -> u16 {
+    if total == 0 {
+        return 0;
+    }
+    let permille = (u128::from(size.unwrap_or(0)) * 1000 + u128::from(total) / 2) / u128::from(total);
+    u16::try_from(permille.min(1000)).unwrap_or(1000)
+}
+
+/// Color of a share bar: green at 0, yellow at 50 %, red at 100 %, blended in between.
+#[must_use]
+pub fn share_rgb(permille: u16) -> [u8; 3] {
+    const GREEN: [u8; 3] = [46, 160, 67];
+    const YELLOW: [u8; 3] = [230, 180, 0];
+    const RED: [u8; 3] = [210, 50, 40];
+    let p = permille.min(1000);
+    let (from, to, t) = if p <= 500 { (GREEN, YELLOW, p) } else { (YELLOW, RED, p - 500) };
+    std::array::from_fn(|i| {
+        let (a, b) = (i32::from(from[i]), i32::from(to[i]));
+        u8::try_from(a + (b - a) * i32::from(t) / 500).unwrap_or(0)
+    })
 }
 
 /// Number of selected rows and their total size (a folder counts with the total size of its files).
@@ -280,8 +310,8 @@ mod tests {
 
     use super::{
         DirTree, HitRow, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, folder_totals,
-        format_timestamp, hit_rows, ids_by_catalog, rows_to_tsv, selection_total, sort_entries, sort_rows, tree_key,
-        tree_text, visible_tree, volume_names,
+        format_timestamp, hit_rows, ids_by_catalog, rows_to_tsv, selection_total, share_permille, share_rgb,
+        sort_entries, sort_rows, tree_key, tree_text, visible_tree, volume_names,
     };
     use crate::catalog::store::CatalogInfo;
     use crate::catalog::store::tests::sample_volume;
@@ -292,7 +322,7 @@ mod tests {
     fn cat(name: &str, comment: &str) -> CatalogInfo {
         let mut volume = sample_volume(name);
         volume.comment = comment.to_owned();
-        CatalogInfo { file: format!("{name}.db").into(), volume, modified: std::time::SystemTime::UNIX_EPOCH }
+        CatalogInfo { file: format!("{name}.db").into(), volume, bytes: 0, modified: std::time::SystemTime::UNIX_EPOCH }
     }
 
     #[test]
@@ -314,6 +344,30 @@ mod tests {
         // A corrupt catalog with a parent cycle still ends.
         let cycle = HashMap::from([(1, Some(2)), (2, Some(1))]);
         assert_eq!(folder_totals(&cycle, &HashMap::from([(1, 3)])), HashMap::from([(1, 3), (2, 3)]));
+    }
+
+    #[test]
+    fn share_rounded_and_colored() {
+        assert_eq!(share_permille(Some(1), 3), 333);
+        assert_eq!(share_permille(Some(2), 3), 667);
+        assert_eq!(share_permille(None, 3), 0);
+        assert_eq!(share_permille(Some(5), 0), 0);
+        assert_eq!(share_permille(Some(u64::MAX), u64::MAX), 1000);
+        assert_eq!(share_rgb(0), [46, 160, 67]);
+        assert_eq!(share_rgb(500), [230, 180, 0]);
+        assert_eq!(share_rgb(1000), [210, 50, 40]);
+        assert_eq!(share_rgb(250), [138, 170, 34]);
+    }
+
+    #[test]
+    fn rows_sorted_by_share_of_their_catalog() {
+        let mut big = hit("A", false, "big", Some(50));
+        big.catalog_bytes = 1000;
+        let mut small = hit("B", false, "small", Some(10));
+        small.catalog_bytes = 20;
+        let mut rows = vec![vec![big], vec![small]];
+        sort_rows(&mut rows, SortKey::Share, false);
+        assert_eq!(rows[0][0].entry.name, "small");
     }
 
     #[test]

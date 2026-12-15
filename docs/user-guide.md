@@ -107,7 +107,10 @@ branch: showing a folder never expands it), ◀ / ▶
 (Ctrl+P / Ctrl+N) to show the previous / next catalog of the left list. The tree also works from the keyboard: ↑ / ↓
 move to the folder above / below, ← collapses an open folder or else goes to the parent, → expands a closed folder or
 else goes to its first sub-folder, and typing a letter goes to the next folder starting with it. Double-click a file to open it, when the
-medium is plugged in. A folder's size is the total size of the files it holds, at any depth. On Windows, files show the icon of their type. The status bar tells whether the medium is
+medium is plugged in. A folder's size is the total size of the files it holds, at any depth.
+
+In both tabs, the *Share of volume* column shows each entry's size as a percentage of its catalog's total, with a bar
+going from green through yellow to red as it fills. On Windows, files show the icon of their type. The status bar tells whether the medium is
 plugged in, and where.
 
 ## Actions on entries

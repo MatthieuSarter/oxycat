@@ -16,7 +16,7 @@ use crate::config::{Settings, ThemeChoice, save_settings};
 use crate::core::listing::format_timestamp;
 use crate::core::locate::{is_network_path, locate_source};
 use crate::core::model::Volume;
-use crate::core::units::{NumberFormat, format_int, format_size};
+use crate::core::units::{NumberFormat, format_int, format_permille, format_size};
 use crate::i18n::{Lang, Strings, date_format, detect, fill, number_format, strings};
 use crate::platform;
 
@@ -47,6 +47,10 @@ impl Fmt {
 
     pub fn size(&self, bytes: u64) -> String {
         format_size(bytes, &self.nf)
+    }
+
+    pub fn percent(&self, permille: u16) -> String {
+        format_permille(permille, &self.nf)
     }
 
     pub fn int(&self, n: u64) -> String {

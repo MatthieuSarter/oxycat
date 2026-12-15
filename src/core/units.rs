@@ -21,6 +21,8 @@ pub struct NumberFormat {
     pub decimal: char,
     /// Unit names for bytes, kilo, mega, giga and tera.
     pub units: [&'static str; 5],
+    /// Percent sign with its leading space, if the language uses one.
+    pub percent: &'static str,
 }
 
 /// Parses a size such as `3M`, `3000k` or `3000000` (decimal units, any case). Empty input is the caller's concern.
@@ -114,18 +116,36 @@ pub fn format_size(bytes: u64, nf: &NumberFormat) -> String {
     }
 }
 
+/// Formats a share in tenths of a percent with one decimal: `12,3 %`.
+#[must_use]
+pub fn format_permille(permille: u16, nf: &NumberFormat) -> String {
+    format!("{}{}{}{}", permille / 10, nf.decimal, permille % 10, nf.percent)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{InputError, NumberFormat, format_int, format_size, parse_date, parse_size};
+    use super::{InputError, NumberFormat, format_int, format_permille, format_size, parse_date, parse_size};
     use jiff::civil::Date;
 
     const FR: NumberFormat = NumberFormat {
         thousands: std::borrow::Cow::Borrowed("\u{202F}"),
         decimal: ',',
         units: ["o", "Ko", "Mo", "Go", "To"],
+        percent: "\u{202F}%",
     };
-    const EN: NumberFormat =
-        NumberFormat { thousands: std::borrow::Cow::Borrowed(","), decimal: '.', units: ["B", "KB", "MB", "GB", "TB"] };
+    const EN: NumberFormat = NumberFormat {
+        thousands: std::borrow::Cow::Borrowed(","),
+        decimal: '.',
+        units: ["B", "KB", "MB", "GB", "TB"],
+        percent: "%",
+    };
+
+    #[test]
+    fn percent_per_language() {
+        assert_eq!(format_permille(123, &FR), "12,3\u{202F}%");
+        assert_eq!(format_permille(1000, &EN), "100.0%");
+        assert_eq!(format_permille(0, &EN), "0.0%");
+    }
 
     fn d(y: i16, m: i8, day: i8) -> Date {
         Date::constant(y, m, day)

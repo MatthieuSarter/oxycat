@@ -12,7 +12,9 @@ use super::folders_tab::Target;
 use super::list::{Col, FileAction, Selection, file_table};
 use crate::catalog::store::CatalogInfo;
 use crate::core::form::{FormError, SearchForm, parse_form};
-use crate::core::listing::{HitRow, SortKey, hit_rows, ids_by_catalog, selection_total, sort_rows, volume_names};
+use crate::core::listing::{
+    HitRow, SortKey, hit_rows, ids_by_catalog, selection_total, share_permille, sort_rows, volume_names,
+};
 use crate::core::model::{Hit, KindFilter};
 use crate::core::modes::SearchMode;
 use crate::core::pattern::PatternError;
@@ -306,6 +308,7 @@ impl OxycatApp {
         let cols = [
             Col { title: s.col_name, key: SortKey::Name, width: 320.0, right: false },
             Col { title: s.col_size, key: SortKey::Size, width: 90.0, right: true },
+            Col { title: s.col_share, key: SortKey::Share, width: 130.0, right: false },
             Col { title: s.col_date, key: SortKey::Date, width: 130.0, right: false },
             Col { title: s.col_path, key: SortKey::Path, width: 260.0, right: false },
             Col { title: s.col_catalog, key: SortKey::Catalog, width: 90.0, right: false },
@@ -328,11 +331,13 @@ impl OxycatApp {
                 match c {
                     0 => hit.entry.name.clone(),
                     1 => hit.entry.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
-                    2 => fmt.date(hit.entry.mtime),
-                    3 => hit.path.clone(),
+                    2 => fmt.percent(share_permille(hit.entry.size, hit.catalog_bytes)),
+                    3 => fmt.date(hit.entry.mtime),
+                    4 => hit.path.clone(),
                     _ => volume_names(&rows[i]),
                 }
             },
+            |i| share_permille(rows[i][0].entry.size, rows[i][0].catalog_bytes),
             |i| rows[i][0].entry.is_dir,
             |i| rows[i].iter().any(|h| available.get(&h.catalog_file).copied().unwrap_or(false)),
         );

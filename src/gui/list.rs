@@ -8,7 +8,7 @@ use egui::{Align, Layout, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
 use super::app::Fmt;
-use crate::core::listing::SortKey;
+use crate::core::listing::{SortKey, share_rgb};
 
 /// Selected rows (indices into the displayed list).
 #[derive(Debug, Default)]
@@ -79,7 +79,8 @@ pub(super) struct TableOutput {
 }
 
 /// Draws the table. `cell(row, col)` gives a cell's text, the first column being the name, drawn after a folder or
-/// file icon; `is_dir(row)` picks that icon and, with `medium(row)`, drives the context menu.
+/// file icon, and a [`SortKey::Share`] column the label of a bar filled to `share(row)` (in tenths of a percent);
+/// `is_dir(row)` picks that icon and, with `medium(row)`, drives the context menu.
 #[allow(clippy::too_many_arguments, reason = "plain drawing helper shared by two tabs")]
 pub(super) fn file_table(
     ui: &mut egui::Ui,
@@ -91,6 +92,7 @@ pub(super) fn file_table(
     selection: &mut Selection,
     scroll_to: Option<usize>,
     cell: impl Fn(usize, usize) -> String,
+    share: impl Fn(usize) -> u16,
     is_dir: impl Fn(usize) -> bool,
     medium: impl Fn(usize) -> bool,
 ) -> TableOutput {
@@ -139,7 +141,9 @@ pub(super) fn file_table(
                         if c == 0 {
                             entry_icon(ui, is_dir(index), &text);
                         }
-                        if col.right {
+                        if col.key == SortKey::Share {
+                            share_bar(ui, share(index), text);
+                        } else if col.right {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 ui.add(egui::Label::new(text).selectable(false))
                             });
@@ -191,6 +195,18 @@ pub(super) fn file_table(
             });
         });
     out
+}
+
+/// A share bar, green to red through yellow as it fills, followed by its percentage.
+fn share_bar(ui: &mut egui::Ui, permille: u16, label: String) {
+    const LABEL_WIDTH: f32 = 52.0;
+    let [r, g, b] = share_rgb(permille);
+    let bar = egui::ProgressBar::new(f32::from(permille) / 1000.0)
+        .fill(egui::Color32::from_rgb(r, g, b))
+        .desired_width((ui.available_width() - LABEL_WIDTH).max(8.0))
+        .desired_height(10.0);
+    ui.add(bar);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.add(egui::Label::new(label).selectable(false)));
 }
 
 /// Folder or file icon in front of an entry name: the OS icon of the file type when there is one.

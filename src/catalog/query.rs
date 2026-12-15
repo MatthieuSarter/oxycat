@@ -140,6 +140,7 @@ pub fn search_catalog(
             catalog_name: info.volume.name.clone(),
             catalog_file: info.file.clone(),
             catalog_archive: info.volume.archive,
+            catalog_bytes: info.bytes,
             entry: entry_from_row(r)?,
             name_fold: r.get(6)?,
             path: String::new(),

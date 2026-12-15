@@ -119,11 +119,15 @@ pub fn catalog(
         oxycat_version: env!("CARGO_PKG_VERSION").to_owned(),
         ignore,
     };
-    let finish = Connection::open(&tmp).and_then(|conn| schema::write_volume(&conn, &volume));
-    if let Err(e) = finish {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(ScanError::Other(e.into()));
-    }
+    let finish = Connection::open(&tmp)
+        .and_then(|conn| schema::write_volume(&conn, &volume).and_then(|()| schema::total_size(&conn)));
+    let bytes = match finish {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(ScanError::Other(e.into()));
+        }
+    };
 
     // Always replace the existing file, whatever the casing of the new name (case-sensitive file systems).
     let target = existing_file.unwrap_or_else(|| dir.path_for(&volume.name));
@@ -132,7 +136,7 @@ pub fn catalog(
         ReplaceError::Io(e) => ScanError::Other(e.into()),
     })?;
     let modified = std::fs::metadata(&target).and_then(|m| m.modified()).map_err(|e| ScanError::Other(e.into()))?;
-    Ok(CatalogInfo { file: target, volume, modified })
+    Ok(CatalogInfo { file: target, volume, bytes, modified })
 }
 
 /// Entry counts of a finished scan.

@@ -65,6 +65,8 @@ pub struct Hit {
     pub catalog_file: std::path::PathBuf,
     /// Archive flag of that catalog.
     pub catalog_archive: bool,
+    /// Total size of that catalog's files.
+    pub catalog_bytes: u64,
     /// The entry found.
     pub entry: Entry,
     /// Its folded name (for grouping and sorting).
