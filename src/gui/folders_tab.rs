@@ -9,8 +9,8 @@ use super::list::{Col, CopyWhat, FileAction, Selection, file_table, paint_folder
 use crate::catalog::query::{ancestors, children, dir_tree, subtree_dirs};
 use crate::catalog::store::{CatalogInfo, open_read};
 use crate::core::listing::{
-    DirTree, NEWLINE, SortKey, TreeRow, filter_catalogs, rows_to_tsv, selection_total, sort_entries, tree_text,
-    visible_tree,
+    DirTree, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, rows_to_tsv, selection_total, sort_entries,
+    tree_key, tree_text, visible_tree,
 };
 use crate::core::locate::{entry_path, join_stored};
 use crate::core::model::Entry;
@@ -86,7 +86,10 @@ impl FoldersTab {
             self.expanded = HashSet::from([None]);
         }
         drop(conn);
-        self.expanded.extend(self.crumbs.iter().map(|e| Some(e.id)));
+        // The folders above the current one are expanded so that it shows in the tree; the current one is left as is:
+        // only → or a double-click expands a folder.
+        let above = std::iter::once(None).chain(self.crumbs.iter().map(|e| Some(e.id))).filter(|&id| id != dir);
+        self.expanded.extend(above);
         self.tree_scroll = true;
         self.rows = rows;
         self.dir = dir;
@@ -168,7 +171,7 @@ impl OxycatApp {
         }
     }
 
-    /// Folder tree of the catalog: a click shows a folder, the arrow expands or collapses it.
+    /// Folder tree of the catalog: a click shows a folder, the arrow or a double-click expands or collapses it.
     #[allow(clippy::cast_precision_loss, reason = "row counts and depths are far below f32 precision limits")]
     fn tree_ui(&mut self, ui: &mut egui::Ui, root: &str, nav: &mut Option<Nav>) {
         let FoldersTab { tree, expanded, dir, tree_scroll, tree_offset, .. } = &mut self.folders;
@@ -207,9 +210,12 @@ impl OxycatApp {
                     let current = row.id == *dir;
                     let (icon_rect, icon) = ui.allocate_exact_size(egui::vec2(16.0, row_height), egui::Sense::click());
                     paint_folder(ui.painter(), icon_rect, current || (open && row.has_children));
-                    let icon_clicked = icon.clicked();
-                    if (ui.selectable_label(current, row.name).clicked() || icon_clicked) && !current {
+                    let label = ui.selectable_label(current, row.name);
+                    if (label.clicked() || icon.clicked()) && !current {
                         *nav = Some(Nav::Dir(row.id));
+                    }
+                    if (label.double_clicked() || icon.double_clicked()) && row.has_children {
+                        toggle = Some(row.id);
                     }
                     arrow_rect
                 });
@@ -217,10 +223,8 @@ impl OxycatApp {
             }
         });
         *tree_offset = output.state.clamped_offset().y;
-        if let Some(id) = toggle
-            && !expanded.remove(&id)
-        {
-            expanded.insert(id);
+        if let Some(id) = toggle {
+            toggle_folder(expanded, id);
         }
     }
 
@@ -351,7 +355,22 @@ impl OxycatApp {
                 self.navigate(Nav::Catalog(1));
             } else if prev {
                 self.navigate(Nav::Catalog(-1));
+            } else if let Some(key) = tree_key_pressed(ctx) {
+                self.tree_key(key);
             }
+        }
+    }
+
+    /// Applies a key pressed in the folder tree.
+    fn tree_key(&mut self, key: TreeKey) {
+        let FoldersTab { catalog: Some(info), tree, expanded, dir, .. } = &self.folders else {
+            return;
+        };
+        let rows = visible_tree(&info.volume.name, tree, expanded);
+        match tree_key(&rows, expanded, *dir, key) {
+            Some(TreeMove::Go(id)) => self.navigate(Nav::Dir(id)),
+            Some(TreeMove::Toggle(id)) => toggle_folder(&mut self.folders.expanded, id),
+            None => {}
         }
     }
 
@@ -441,6 +460,34 @@ impl OxycatApp {
         }
         Ok(())
     }
+}
+
+/// Expands a collapsed folder of the tree, or collapses an expanded one.
+fn toggle_folder(expanded: &mut HashSet<Option<i64>>, id: Option<i64>) {
+    if !expanded.remove(&id) {
+        expanded.insert(id);
+    }
+}
+
+/// Folder tree key of this frame: an arrow, or a character typed without Ctrl / Alt.
+fn tree_key_pressed(ctx: &egui::Context) -> Option<TreeKey> {
+    ctx.input(|i| {
+        if i.modifiers.command || i.modifiers.alt {
+            return None;
+        }
+        let arrows = [
+            (egui::Key::ArrowUp, TreeKey::Up),
+            (egui::Key::ArrowDown, TreeKey::Down),
+            (egui::Key::ArrowLeft, TreeKey::Left),
+            (egui::Key::ArrowRight, TreeKey::Right),
+        ];
+        arrows.into_iter().find(|&(k, _)| i.key_pressed(k)).map(|(_, key)| key).or_else(|| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Text(t) => t.chars().find(|c| !c.is_whitespace()).map(TreeKey::Char),
+                _ => None,
+            })
+        })
+    })
 }
 
 /// Horizontal step between two levels of the folder tree.

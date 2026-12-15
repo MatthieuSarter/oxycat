@@ -126,8 +126,12 @@ decision): all media will be re-cataloged.
   next catalog in the left list.
 - Double-click a folder to enter it, a file to open it (same rules as *Open*, §5.4). Sortable columns: name, size,
   date.
-- Folder tree on the left (Cathy's directory view): click a folder to show it, arrows expand / collapse; the branch
-  of the current folder is expanded and scrolled into view.
+- Folder tree on the left (Cathy's directory view): click a folder to show it, arrows or a double-click expand /
+  collapse; the folders above the current one are expanded and it is scrolled into view, but showing a folder never
+  expands it.
+- Keyboard in the tree (no text field focused): ↑ / ↓ = folder above / below, ← = collapse an open folder, else go to
+  the parent, → = expand a closed folder, else go to its first sub-folder; a letter = next visible folder starting
+  with it (case- and accent-insensitive, wrapping around).
 - Status bar: element count and total size, selection size, whether the medium is currently mounted and where.
 
 ### 5.4 Shared list behavior (Search and Folders)

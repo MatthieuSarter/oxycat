@@ -186,6 +186,60 @@ pub fn visible_tree<'a>(root: &'a str, tree: &'a DirTree, expanded: &HashSet<Opt
     out
 }
 
+/// A key pressed in the folder tree.
+#[derive(Debug, Clone, Copy)]
+pub enum TreeKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    /// A typed character: jumps to the next folder whose name starts with it.
+    Char(char),
+}
+
+/// What a key does in the folder tree.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TreeMove {
+    /// Shows this folder.
+    Go(Option<i64>),
+    /// Expands or collapses this folder.
+    Toggle(Option<i64>),
+}
+
+/// Effect of `key` in the visible `rows` of a tree whose `current` folder is highlighted, like a classic tree view:
+/// up / down move by one row, left collapses an open folder or else goes to the parent, right expands a closed folder
+/// or else goes to its first sub-folder, and a character goes to the next folder starting with it (case- and
+/// accent-insensitive, wrapping around). `None` when the key does nothing.
+#[must_use]
+pub fn tree_key(
+    rows: &[TreeRow<'_>],
+    expanded: &HashSet<Option<i64>>,
+    current: Option<i64>,
+    key: TreeKey,
+) -> Option<TreeMove> {
+    let i = rows.iter().position(|r| r.id == current)?;
+    let row = &rows[i];
+    let open = row.has_children && expanded.contains(&row.id);
+    let go = |j: usize| rows.get(j).map(|r| TreeMove::Go(r.id));
+    match key {
+        TreeKey::Up => go(i.checked_sub(1)?),
+        TreeKey::Down => go(i + 1),
+        TreeKey::Left if open => Some(TreeMove::Toggle(row.id)),
+        // The parent is the closest row above that is one level up.
+        TreeKey::Left => {
+            let depth = row.follows.len().checked_sub(1)?;
+            rows[..i].iter().rposition(|r| r.follows.len() == depth).and_then(go)
+        }
+        // An open folder's first sub-folder is the next row.
+        TreeKey::Right if open => go(i + 1),
+        TreeKey::Right => row.has_children.then_some(TreeMove::Toggle(row.id)),
+        TreeKey::Char(c) => {
+            let prefix = fold(&c.to_string());
+            (i + 1..rows.len()).chain(0..i).find(|&j| fold(rows[j].name).starts_with(&prefix)).and_then(go)
+        }
+    }
+}
+
 /// Formats a UTC Unix timestamp in a time zone with a `strftime`-style format; empty when out of range or when the format is
 /// invalid (it may come from the settings file).
 #[must_use]
@@ -203,8 +257,9 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{
-        DirTree, HitRow, NEWLINE, SortKey, TreeRow, filter_catalogs, format_timestamp, hit_rows, ids_by_catalog,
-        rows_to_tsv, selection_total, sort_entries, sort_rows, tree_text, visible_tree, volume_names,
+        DirTree, HitRow, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, format_timestamp, hit_rows,
+        ids_by_catalog, rows_to_tsv, selection_total, sort_entries, sort_rows, tree_key, tree_text, visible_tree,
+        volume_names,
     };
     use crate::catalog::store::CatalogInfo;
     use crate::catalog::store::tests::sample_volume;
@@ -387,6 +442,44 @@ mod tests {
             (vec![false], "Z"),
         ];
         assert_eq!(rows, expected);
+    }
+
+    #[test]
+    fn tree_keys_move_like_a_tree_view() {
+        // B1 > [Astérix > [Album], Bob], with Astérix expanded.
+        let tree: DirTree = [
+            (None, vec![(1, "Astérix".to_owned()), (2, "Bob".to_owned()), (4, "alpha".to_owned())]),
+            (Some(1), vec![(3, "Album".to_owned())]),
+        ]
+        .into_iter()
+        .collect();
+        let expanded = HashSet::from([None, Some(1)]);
+        let rows = visible_tree("B1", &tree, &expanded);
+        let key = |current, key| tree_key(&rows, &expanded, current, key);
+        let (go, toggle) = (|id| Some(TreeMove::Go(id)), |id| Some(TreeMove::Toggle(id)));
+        assert_eq!(key(None, TreeKey::Up), None);
+        assert_eq!(key(None, TreeKey::Down), go(Some(1)));
+        assert_eq!(key(Some(3), TreeKey::Up), go(Some(1)));
+        assert_eq!(key(Some(4), TreeKey::Down), None);
+        // Left: collapses an open folder, else goes to the parent; nothing above the root.
+        assert_eq!(key(Some(1), TreeKey::Left), toggle(Some(1)));
+        assert_eq!(key(Some(3), TreeKey::Left), go(Some(1)));
+        assert_eq!(key(Some(2), TreeKey::Left), go(None));
+        assert_eq!(key(None, TreeKey::Left), toggle(None));
+        // Right: first sub-folder of an open folder, expands a closed one, nothing on a leaf.
+        assert_eq!(key(Some(1), TreeKey::Right), go(Some(3)));
+        assert_eq!(key(Some(3), TreeKey::Right), None);
+        let collapsed = HashSet::from([None]);
+        assert_eq!(tree_key(&rows, &collapsed, Some(1), TreeKey::Right), toggle(Some(1)));
+        assert_eq!(tree_key(&rows, &collapsed, Some(1), TreeKey::Left), go(None));
+        // A character: the next match below, wrapping around, case- and accent-insensitive.
+        assert_eq!(key(Some(1), TreeKey::Char('A')), go(Some(3)));
+        assert_eq!(key(Some(3), TreeKey::Char('a')), go(Some(4)));
+        assert_eq!(key(Some(4), TreeKey::Char('a')), go(Some(1)));
+        assert_eq!(key(None, TreeKey::Char('À')), go(Some(1)));
+        assert_eq!(key(None, TreeKey::Char('z')), None);
+        // A current folder hidden in a collapsed branch: nothing.
+        assert_eq!(key(Some(99), TreeKey::Down), None);
     }
 
     #[test]

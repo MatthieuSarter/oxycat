@@ -193,10 +193,17 @@ fn folder_tree_browses_and_expands() {
     assert!(tree_shows(&harness, "Films"));
     assert!(!tree_shows(&harness, "Astérix"));
 
-    // A click on a tree node shows that folder and expands its branch.
+    // A click on a tree node shows that folder without expanding it; a double-click expands it.
     harness.get_by_role_and_label(Role::Button, "BD").click();
     harness.run_steps(2);
     assert!(shows(&harness, "Tintin.cbz"));
+    assert!(!tree_shows(&harness, "Astérix"));
+    harness.run_steps(30);
+    for _ in 0..2 {
+        harness.get_by_role_and_label(Role::Button, "BD").click();
+        harness.step();
+    }
+    harness.run_steps(2);
     assert!(tree_shows(&harness, "Astérix"));
 
     // The arrow collapses it again without leaving the folder.
@@ -240,4 +247,41 @@ fn unusable_catalog_dir_is_reported_at_startup() {
 fn icon_decodes() {
     let icon = super::icon();
     assert_eq!((icon.width, icon.height), (256, 256));
+}
+
+#[test]
+fn folder_tree_keyboard_navigation() {
+    let (tmp, info) = catalog_of("B1", &[("BD/Astérix/01.cbz", Some(3)), ("BD/Tintin.cbz", Some(4)), ("Films", None)]);
+    let mut harness = harness(CatalogDir::new(tmp.path().to_path_buf()));
+    harness.run_steps(2);
+    harness.state_mut().open_folder(&info.file, None, None);
+    harness.run_steps(2);
+    // Down shows BD without expanding it; right expands it, then goes into its first sub-folder.
+    press(&mut harness, egui::Key::ArrowDown);
+    assert!(shows(&harness, "Tintin.cbz"));
+    assert!(!tree_shows(&harness, "Astérix"));
+    press(&mut harness, egui::Key::ArrowRight);
+    assert!(tree_shows(&harness, "Astérix"));
+    press(&mut harness, egui::Key::ArrowRight);
+    assert!(shows(&harness, "01.cbz"));
+    // Left on a leaf goes back to the parent, then collapses it.
+    press(&mut harness, egui::Key::ArrowLeft);
+    assert!(shows(&harness, "Tintin.cbz"));
+    press(&mut harness, egui::Key::ArrowLeft);
+    assert!(!tree_shows(&harness, "Astérix"));
+    // Right expands it again; a letter jumps to the next folder starting with it.
+    press(&mut harness, egui::Key::ArrowRight);
+    assert!(tree_shows(&harness, "Astérix"));
+    harness.event(egui::Event::Text("F".to_owned()));
+    harness.run_steps(2);
+    assert!(!shows(&harness, "Tintin.cbz") && !shows(&harness, "01.cbz"));
+    // Up goes back to the row above.
+    press(&mut harness, egui::Key::ArrowUp);
+    assert!(shows(&harness, "01.cbz"));
+}
+
+/// Presses `key` and lets the interface apply it.
+fn press(harness: &mut Harness<'static, OxycatApp>, key: egui::Key) {
+    harness.key_press(key);
+    harness.run_steps(2);
 }

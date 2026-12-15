@@ -102,8 +102,11 @@ renaming or deleting a catalog of the results unchecks and disables the box (its
 ## Browsing folders
 
 The Folders tab shows one folder of a catalog: click the breadcrumb or ⬆ (or press Backspace) to go up, double-click
-a folder to enter it, or click it in the folder tree on the left (⏵ / ⏷ expand and collapse a branch), ◀ / ▶
-(Ctrl+P / Ctrl+N) to show the previous / next catalog of the left list. Double-click a file to open it, when the
+a folder to enter it, or click it in the folder tree on the left (⏵ / ⏷ or a double-click expand and collapse a
+branch: showing a folder never expands it), ◀ / ▶
+(Ctrl+P / Ctrl+N) to show the previous / next catalog of the left list. The tree also works from the keyboard: ↑ / ↓
+move to the folder above / below, ← collapses an open folder or else goes to the parent, → expands a closed folder or
+else goes to its first sub-folder, and typing a letter goes to the next folder starting with it. Double-click a file to open it, when the
 medium is plugged in. On Windows, files show the icon of their type. The status bar tells whether the medium is
 plugged in, and where.
 
