@@ -1,6 +1,5 @@
 /target
 .reports/
-.superpowers/
 *.db
 *.db.tmp
 oxycat.toml
@@ -16,6 +15,7 @@ oxycat.toml
 .pytest_cache
 .reports
 .ruff_cache
+.superpowers
 .uv
 .venv
 __pycache__
