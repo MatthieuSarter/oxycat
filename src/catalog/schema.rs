@@ -1,11 +1,14 @@
 //! Catalog database schema (documented in `docs/user-guide.md`).
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, params};
 
+use crate::core::listing::folder_totals;
 use crate::core::model::Volume;
 
 /// Value of `PRAGMA user_version` for the current schema.
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA_SQL: &str = "
 CREATE TABLE volume (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '',
@@ -28,8 +31,8 @@ pub fn create(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)
 }
 
-/// Brings a catalog of an older schema version up to date (version 1 had no ignore patterns). Other versions are
-/// left alone.
+/// Brings a catalog of an older schema version up to date (version 1 had no ignore patterns, version 2 no folder
+/// sizes). Other versions are left alone.
 ///
 /// # Errors
 /// Any SQLite error.
@@ -40,6 +43,34 @@ pub fn upgrade(conn: &Connection) -> rusqlite::Result<()> {
             "BEGIN; ALTER TABLE volume ADD COLUMN ignore_patterns TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;
              COMMIT;",
         )?;
+    }
+    if (1..=2).contains(&version) {
+        let tx = conn.unchecked_transaction()?;
+        fill_dir_sizes(&tx)?;
+        tx.pragma_update(None, "user_version", 3)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Stores in the `size` of every folder the total size of the files below it, at any depth.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn fill_dir_sizes(conn: &Connection) -> rusqlite::Result<()> {
+    let dirs: HashMap<i64, Option<i64>> = conn
+        .prepare("SELECT id, parent_id FROM entries WHERE is_dir = 1")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let direct: HashMap<i64, u64> = conn
+        .prepare(
+            "SELECT parent_id, sum(size) FROM entries WHERE is_dir = 0 AND parent_id IS NOT NULL GROUP BY parent_id",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get::<_, Option<u64>>(1)?.unwrap_or(0))))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut update = conn.prepare("UPDATE entries SET size = ?2 WHERE id = ?1")?;
+    for (id, total) in folder_totals(&dirs, &direct) {
+        update.execute(params![id, total])?;
     }
     Ok(())
 }

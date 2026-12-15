@@ -119,6 +119,10 @@ pub fn search_catalog(
     bound("e.mtime < ?", q.to.map(|v| Box::new(v) as Box<dyn ToSql>));
     let ids = ids.map(json_ids);
     bound("e.id IN (SELECT value FROM json_each(?))", ids.map(|v| Box::new(v) as Box<dyn ToSql>));
+    // Size bounds apply to files only, though folders have their total size.
+    if q.min_size.is_some() || q.max_size.is_some() {
+        conditions.push("e.is_dir = 0");
+    }
     match q.kind {
         KindFilter::All => {}
         KindFilter::Files => conditions.push("e.is_dir = 0"),
@@ -250,7 +254,7 @@ pub(crate) mod tests {
         let bd = find(&conn, "BD");
         let inside: Vec<(String, bool, Option<u64>)> =
             children(&conn, Some(bd.id)).unwrap().into_iter().map(|e| (e.name, e.is_dir, e.size)).collect();
-        assert_eq!(inside, [("Astérix".to_owned(), true, None), ("zz.txt".to_owned(), false, Some(1))]);
+        assert_eq!(inside, [("Astérix".to_owned(), true, Some(40)), ("zz.txt".to_owned(), false, Some(1))]);
     }
 
     #[test]

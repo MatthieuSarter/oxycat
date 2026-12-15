@@ -206,6 +206,7 @@ fn build(tmp: &Path, source: &Path, ignore: &IgnoreRules, ctl: &ScanControl) -> 
             }
         }
     }
+    schema::fill_dir_sizes(&tx).map_err(other)?;
     tx.commit().map_err(other)?;
     conn.pragma_update(None, "journal_mode", "DELETE").map_err(other)?;
     ctl.entries.store(counts.files + counts.dirs, Ordering::Relaxed);
@@ -276,6 +277,8 @@ mod tests {
             .unwrap();
         assert_eq!((dir_name.as_str(), parent.as_str()), ("Astérix", "BD"));
         assert!(names(&info.file).contains(&("01.cbz".to_owned(), false, Some(3))));
+        // Folders hold the total size of their files, at any depth.
+        assert!(names(&info.file).contains(&("bd".to_owned(), true, Some(3))));
         let roots: i64 =
             conn.query_row("SELECT count(*) FROM entries WHERE parent_id IS NULL", [], |r| r.get(0)).unwrap();
         assert_eq!(roots, 2);

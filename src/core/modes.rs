@@ -72,7 +72,8 @@ pub fn children_fingerprint<'a>(names: impl IntoIterator<Item = &'a str>) -> u64
 
 /// The identity of an entry for the Duplicates mode: folded name, then size for a file, children for a folder.
 fn duplicate_key(hit: &Hit) -> (String, Option<u64>, Option<u64>) {
-    (hit.name_fold.clone(), hit.entry.size, hit.children)
+    let size = if hit.entry.is_dir { None } else { hit.entry.size };
+    (hit.name_fold.clone(), size, hit.children)
 }
 
 /// Keeps the hits the mode selects. Grouping modes other than Duplicates consider files only and return each group's members next to

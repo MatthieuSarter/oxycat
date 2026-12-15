@@ -67,7 +67,7 @@ or the words `AND` / `OR` between double quotes. The *Parents* and archive modes
 - **Date**: modification date from / to (both included), as `YYYY-MM-DD`, `YYYY-MM` (first day of the month),
   `YYYY` (January 1st) or `-n` (n days ago), in local time.
 - **Size**: minimum / maximum, with decimal units: `3M` = `3000K` = `3000000` bytes, `3G`, `2T`. A size filter
-  excludes folders.
+  excludes folders (the *Size* column shows the total size of a folder's files, at any depth).
 - **Type**: all, files only, folders only.
 - **Mode**:
   - *Standard*: every match;
@@ -107,7 +107,7 @@ branch: showing a folder never expands it), ◀ / ▶
 (Ctrl+P / Ctrl+N) to show the previous / next catalog of the left list. The tree also works from the keyboard: ↑ / ↓
 move to the folder above / below, ← collapses an open folder or else goes to the parent, → expands a closed folder or
 else goes to its first sub-folder, and typing a letter goes to the next folder starting with it. Double-click a file to open it, when the
-medium is plugged in. On Windows, files show the icon of their type. The status bar tells whether the medium is
+medium is plugged in. A folder's size is the total size of the files it holds, at any depth. On Windows, files show the icon of their type. The status bar tells whether the medium is
 plugged in, and where.
 
 ## Actions on entries
@@ -168,8 +168,8 @@ terminal, the prompt may come back before its message is printed.
 
 Each catalog is a standalone SQLite 3 database named `<name>.db` (characters invalid in file names are replaced by
 `_`). It uses the classic rollback journal (never WAL), so a catalog is always a single file you can copy, back up or
-open with any SQLite tool. `PRAGMA user_version` holds the schema version (currently `2`). Catalogs of version 1
-(no ignore patterns) are upgraded in place when listed; Oxycat lists files with any other version as invalid and never
+open with any SQLite tool. `PRAGMA user_version` holds the schema version (currently `3`). Catalogs of version 1
+(no ignore patterns) and 2 (no folder sizes) are upgraded in place when listed; Oxycat lists files with any other version as invalid and never
 modifies them.
 
 ```sql
@@ -188,7 +188,7 @@ CREATE INDEX entries_parent ON entries(parent_id);
   its volume, capacity and free space in bytes, counts of files, folders and unreadable (skipped) entries, the
   cataloging time, the Oxycat version that made it, and the ignore patterns reused on refresh.
 - `entries` holds one row per file or folder. Top-level entries of the cataloged path have `parent_id` NULL;
-  folders have `is_dir = 1` and `size` NULL; `name_fold` is the name lowercased without accents (used by searches);
+  folders have `is_dir = 1` and as `size` the total size of the files below them, at any depth; `name_fold` is the name lowercased without accents (used by searches);
   `mtime` is the last modification time.
 - All times are UTC Unix seconds.
 

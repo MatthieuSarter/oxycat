@@ -322,6 +322,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn version_2_catalog_gets_folder_sizes_on_listing() {
+        let (_tmp, dir) = dir_with(&["Old"]);
+        let file = dir.path_for("Old");
+        let conn = Connection::open(&file).unwrap();
+        conn.execute_batch(
+            "INSERT INTO entries VALUES (1, NULL, 'A', 'a', 1, NULL, NULL), (2, 1, 'B', 'b', 1, NULL, NULL),
+               (3, 2, 'f', 'f', 0, 5, NULL), (4, 1, 'g', 'g', 0, 2, NULL); PRAGMA user_version = 2;",
+        )
+        .unwrap();
+        drop(conn);
+        assert!(dir.list().invalid.is_empty());
+        let conn = open_read(&file).unwrap();
+        let sizes: Vec<u64> = conn
+            .prepare("SELECT size FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(sizes, [7, 5, 5, 2]);
+    }
+
+    #[test]
     fn rename_moves_file_and_name() {
         let (_tmp, dir) = dir_with(&["B1"]);
         let new_file = dir.rename(&dir.path_for("B1"), "Bleu").unwrap();

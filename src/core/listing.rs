@@ -31,7 +31,7 @@ pub enum SortKey {
     /// Entry name.
     #[default]
     Name,
-    /// Size (folders count as smaller than any file).
+    /// Size (a folder's is the total size of its files, at any depth).
     Size,
     /// Modification date.
     Date,
@@ -57,7 +57,9 @@ pub fn hit_rows(hits: impl IntoIterator<Item = Hit>, group: bool) -> Vec<HitRow>
             continue;
         }
         let mtime = if hit.entry.is_dir { None } else { hit.entry.mtime };
-        let key = (hit.entry.name.clone(), hit.entry.size, mtime, hit.children, hit.path.clone());
+        // A folder's total size is left out, like its date: its children names already identify it.
+        let size = if hit.entry.is_dir { None } else { hit.entry.size };
+        let key = (hit.entry.name.clone(), size, mtime, hit.children, hit.path.clone());
         let next = rows.len();
         let i = *index.entry(key).or_insert(next);
         if i == next {
@@ -124,7 +126,25 @@ pub fn ids_by_catalog<'a>(hits: impl IntoIterator<Item = &'a Hit>) -> HashMap<Pa
     ids
 }
 
-/// Number of selected rows and their total size (folders count as 0).
+/// Total size of each folder: the files directly inside it (`direct`, by folder id) plus those of its sub-folders, at
+/// any depth. `dirs` maps every folder to its parent; a folder without files totals 0.
+#[must_use]
+pub fn folder_totals<S: std::hash::BuildHasher>(
+    dirs: &HashMap<i64, Option<i64>, S>,
+    direct: &HashMap<i64, u64, S>,
+) -> HashMap<i64, u64> {
+    let mut totals: HashMap<i64, u64> = dirs.keys().map(|&id| (id, 0)).collect();
+    for (&dir, &bytes) in direct {
+        let mut at = Some(dir);
+        while let Some(total) = at.and_then(|id| totals.get_mut(&id)) {
+            *total += bytes;
+            at = at.and_then(|id| dirs[&id]);
+        }
+    }
+    totals
+}
+
+/// Number of selected rows and their total size (a folder counts with the total size of its files).
 #[must_use]
 pub fn selection_total(sizes: impl Iterator<Item = Option<u64>>) -> (usize, u64) {
     sizes.fold((0, 0), |(n, total), size| (n + 1, total + size.unwrap_or(0)))
@@ -254,12 +274,12 @@ pub fn format_timestamp(ts: i64, fmt: &str, tz: &TimeZone) -> String {
 mod tests {
     use jiff::tz::{Offset, TimeZone};
 
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use super::{
-        DirTree, HitRow, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, format_timestamp, hit_rows,
-        ids_by_catalog, rows_to_tsv, selection_total, sort_entries, sort_rows, tree_key, tree_text, visible_tree,
-        volume_names,
+        DirTree, HitRow, NEWLINE, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, folder_totals,
+        format_timestamp, hit_rows, ids_by_catalog, rows_to_tsv, selection_total, sort_entries, sort_rows, tree_key,
+        tree_text, visible_tree, volume_names,
     };
     use crate::catalog::store::CatalogInfo;
     use crate::catalog::store::tests::sample_volume;
@@ -281,6 +301,14 @@ mod tests {
         assert_eq!(names("DESSINEE"), ["B1"]);
         assert_eq!(names("film"), ["B2"]);
         assert_eq!(names("  "), ["B1", "B2", "sarterm"]);
+    }
+
+    #[test]
+    fn folder_totals_add_up_at_any_depth() {
+        // 1 ─ 2 ─ 3, plus 4 (empty) under 1.
+        let dirs = HashMap::from([(1, None), (2, Some(1)), (3, Some(2)), (4, Some(1))]);
+        let direct = HashMap::from([(1, 5), (3, 7)]);
+        assert_eq!(folder_totals(&dirs, &direct), HashMap::from([(1, 12), (2, 7), (3, 7), (4, 0)]));
     }
 
     #[test]
