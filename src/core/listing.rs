@@ -127,7 +127,8 @@ pub fn ids_by_catalog<'a>(hits: impl IntoIterator<Item = &'a Hit>) -> HashMap<Pa
 }
 
 /// Total size of each folder: the files directly inside it (`direct`, by folder id) plus those of its sub-folders, at
-/// any depth. `dirs` maps every folder to its parent; a folder without files totals 0.
+/// any depth. `dirs` maps every folder to its parent; a folder without files totals 0. A parent cycle (corrupt catalog)
+/// is walked at most once around instead of forever.
 #[must_use]
 pub fn folder_totals<S: std::hash::BuildHasher>(
     dirs: &HashMap<i64, Option<i64>, S>,
@@ -136,8 +137,9 @@ pub fn folder_totals<S: std::hash::BuildHasher>(
     let mut totals: HashMap<i64, u64> = dirs.keys().map(|&id| (id, 0)).collect();
     for (&dir, &bytes) in direct {
         let mut at = Some(dir);
-        while let Some(total) = at.and_then(|id| totals.get_mut(&id)) {
-            *total += bytes;
+        for _ in 0..dirs.len() {
+            let Some(total) = at.and_then(|id| totals.get_mut(&id)) else { break };
+            *total = total.saturating_add(bytes);
             at = at.and_then(|id| dirs[&id]);
         }
     }
@@ -309,6 +311,9 @@ mod tests {
         let dirs = HashMap::from([(1, None), (2, Some(1)), (3, Some(2)), (4, Some(1))]);
         let direct = HashMap::from([(1, 5), (3, 7)]);
         assert_eq!(folder_totals(&dirs, &direct), HashMap::from([(1, 12), (2, 7), (3, 7), (4, 0)]));
+        // A corrupt catalog with a parent cycle still ends.
+        let cycle = HashMap::from([(1, Some(2)), (2, Some(1))]);
+        assert_eq!(folder_totals(&cycle, &HashMap::from([(1, 3)])), HashMap::from([(1, 3), (2, 3)]));
     }
 
     #[test]
