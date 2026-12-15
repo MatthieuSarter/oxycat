@@ -348,9 +348,15 @@ impl OxycatApp {
         });
     }
 
-    /// Keyboard shortcuts, ignored while a text field has the focus.
+    /// Keyboard shortcuts, ignored while a dialog is open; only Ctrl+F (to the search field) works in a text field.
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.add.is_some() || self.pending.is_some() {
+        if self.add.is_some() || self.pending.is_some() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
+            self.focus_search(ctx);
+        }
+        if ctx.egui_wants_keyboard_input() {
             return;
         }
         let (copy, copy_name, back, next, prev) = ctx.input(|i| {

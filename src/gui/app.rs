@@ -239,6 +239,12 @@ impl OxycatApp {
         }
     }
 
+    /// Opens the Search tab with the focus in its field, the text selected so that typing starts a new search.
+    pub(super) fn focus_search(&mut self, ctx: &egui::Context) {
+        self.tab = Tab::Search;
+        super::search_tab::focus_pattern(ctx, &self.search.form.pattern);
+    }
+
     /// Switches the share column between the catalog's and the parent folder's total, in both tabs.
     pub(super) fn switch_share(&mut self) {
         self.settings.share_of_parent = !self.settings.share_of_parent;
@@ -352,8 +358,12 @@ impl eframe::App for OxycatApp {
         }
         egui::CentralPanel::default().show(ui, |ui| {
             let s = self.fmt.s;
+            let mut search_clicked = false;
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Search, s.tab_search);
+                search_clicked = ui.selectable_label(self.tab == Tab::Search, s.tab_search).clicked();
+                if search_clicked {
+                    self.tab = Tab::Search;
+                }
                 let open = self.tab == Tab::Folders;
                 let icon = egui::IdSalt::new("folders_tab_icon");
                 let tab =
@@ -370,6 +380,10 @@ impl eframe::App for OxycatApp {
             match self.tab {
                 Tab::Search => self.search_ui(ui),
                 Tab::Folders => self.folders_ui(ui),
+            }
+            // Once the field is drawn: on the pass of a click elsewhere, it gives up the focus when drawn.
+            if search_clicked {
+                self.focus_search(ui.ctx());
             }
         });
         self.dialogs(&ctx);

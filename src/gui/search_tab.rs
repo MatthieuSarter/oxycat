@@ -43,7 +43,7 @@ pub(super) struct VolumeChoice {
 
 /// State of the Search tab.
 pub(super) struct SearchTab {
-    form: SearchForm,
+    pub form: SearchForm,
     show_options: bool,
     error: Option<FormError>,
     /// The results, one row per hit or per group of identical hits.
@@ -68,6 +68,19 @@ pub(super) struct SearchTab {
     base: Option<(usize, bool)>,
     /// The volume chooser, when it is open.
     pub choice: Option<VolumeChoice>,
+}
+
+/// The id of the search field: a fixed one, which an automatic id of the Folders tab cannot take (keeping the focus
+/// there), and which the application can focus from anywhere.
+const PATTERN_ID: &str = "search_pattern";
+
+/// Puts the focus in the search field, its whole `text` selected so that typing replaces it.
+pub(super) fn focus_pattern(ctx: &egui::Context, text: &str) {
+    let id = egui::Id::unique(PATTERN_ID);
+    ctx.memory_mut(|m| m.request_focus(id));
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text_selection::CCursorRange::select_all_str(text)));
+    state.store(ctx, id);
 }
 
 impl Default for SearchTab {
@@ -224,16 +237,15 @@ impl OxycatApp {
             if ui.button(format!("{} {arrow}", s.options)).clicked() {
                 self.search.show_options = !self.search.show_options;
             }
-            // An explicit id: an automatic one can match a widget of the Folders tab, which would keep the focus there.
+            // The field takes the focus when the application starts (its first pass).
+            if ui.ctx().cumulative_pass_nr() == 0 {
+                focus_pattern(ui.ctx(), &self.search.form.pattern);
+            }
             let field = egui::TextEdit::singleline(&mut self.search.form.pattern)
-                .id_salt("search_pattern")
+                .id(egui::Id::unique(PATTERN_ID))
                 .hint_text(s.search_hint)
                 .desired_width(ui.available_width());
             let response = ui.add(field);
-            // The field takes the focus when the application starts (its first pass).
-            if ui.ctx().cumulative_pass_nr() == 0 {
-                response.request_focus();
-            }
             run |= enter(&response, ui);
         });
         if self.search.show_options {

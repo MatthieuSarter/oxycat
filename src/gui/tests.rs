@@ -285,3 +285,41 @@ fn press(harness: &mut Harness<'static, OxycatApp>, key: egui::Key) {
     harness.key_press(key);
     harness.run_steps(2);
 }
+
+/// Types `text` where the keyboard focus is.
+fn type_here(harness: &mut Harness<'static, OxycatApp>, text: &str) {
+    harness.event(egui::Event::Text(text.to_owned()));
+    harness.run_steps(2);
+}
+
+#[test]
+fn search_tab_and_ctrl_f_select_the_search_text() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut harness = harness(CatalogDir::new(tmp.path().to_path_buf()));
+    harness.run_steps(3);
+    type_here(&mut harness, "tintin");
+    assert_eq!(harness.state().search.form.pattern, "tintin");
+
+    // A click on the Search tab, from the Folders tab, selects the text: typing replaces it.
+    harness.get_by_label("Folders").click();
+    harness.run_steps(2);
+    harness.get_by_label("🔎 Search").click();
+    harness.run_steps(2);
+    type_here(&mut harness, "asterix");
+    assert_eq!(harness.state().search.form.pattern, "asterix");
+
+    // So does a click on the tab already open, and Ctrl+F from the Folders tab or the search field itself.
+    harness.get_by_label("🔎 Search").click();
+    harness.run_steps(2);
+    type_here(&mut harness, "lucky");
+    assert_eq!(harness.state().search.form.pattern, "lucky");
+    harness.get_by_label("Folders").click();
+    harness.run_steps(2);
+    for word in ["spirou", "gaston"] {
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::F);
+        harness.run_steps(2);
+        assert_eq!(harness.state().tab, Tab::Search);
+        type_here(&mut harness, word);
+        assert_eq!(harness.state().search.form.pattern, word);
+    }
+}

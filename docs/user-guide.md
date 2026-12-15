@@ -34,8 +34,9 @@ catalog untouched.
 
 ## Searching
 
-Type part of a name and press Enter or *Search*. The search covers the checked catalogs and ignores case and accents
-(`asterix` finds `Astérix`).
+Type part of a name and press Enter or *Search*. Ctrl+F, or a click on the *Search* tab (even when it is already
+open), puts the cursor in the search field with its text selected, so that typing starts a new search. The search
+covers the checked catalogs and ignores case and accents (`asterix` finds `Astérix`).
 
 | Pattern | Finds |
 |---|---|
@@ -128,6 +129,25 @@ Select rows (Ctrl+click, Shift+click) and right-click:
 On a search row grouping several volumes, *Open*, *Show in file manager*, *Properties* and *Export folder tree* first
 ask which volume to use (unplugged ones are greyed out when the action needs the medium); *Copy* uses the row as shown,
 its paths those of its first plugged-in volume.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+F | Search field, its text selected (from either tab, even from a text field) |
+| Enter | In a search field: run the search; in a catalog's comment or patterns: save; in the rename dialog: rename |
+| Escape | Close the open dialog without doing anything |
+| Ctrl+click / Shift+click | Add a row to the selection / select a range of rows |
+| Ctrl+C | Copy the full path of the selected entries |
+| Ctrl+Shift+C | Copy the name of the selected entries |
+| Backspace | Folders tab: go up to the parent folder |
+| Ctrl+P / Ctrl+N | Folders tab: show the previous / next catalog of the left list |
+| ↑ / ↓ | Folder tree: move to the folder above / below |
+| ← | Folder tree: collapse an open folder, or else go to the parent |
+| → | Folder tree: expand a closed folder, or else go to its first sub-folder |
+| A letter | Folder tree: go to the next folder starting with it |
+
+Apart from Ctrl+F and Enter, shortcuts do nothing while a text field has the cursor.
 
 ## Command line
 
