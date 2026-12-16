@@ -1,6 +1,49 @@
 # CHANGELOG
 
 
+## v0.4.0 (2026-12-16)
+
+### Bug Fixes
+
+- **catalog**: 🐛 match ignore patterns against the entry's path
+  ([`6c68f96`](https://github.com/MatthieuSarter/oxycat/commit/6c68f9605de847b19d05aabf09c3c5feeb6c83c9))
+
+- **catalog**: 🐛 stop folder totals on a corrupt parent cycle
+  ([`a467c07`](https://github.com/MatthieuSarter/oxycat/commit/a467c07101eb339e9fdc06622f8205a9f34059e7))
+
+- **deps**: 🔒️ bump url to 2.5.9 and check dependencies before commits
+  ([`b18e47f`](https://github.com/MatthieuSarter/oxycat/commit/b18e47ffcfeff8838cbb86473bf9cd6edac73745))
+
+- **folders**: 🐛 stop recentering the tree on a folder already in view
+  ([`4eb3d0b`](https://github.com/MatthieuSarter/oxycat/commit/4eb3d0bfdc8402dd05c69b19e4396ba4f6763c9a))
+
+- **gui**: 🐛 reload the folders tab when its catalog is refreshed
+  ([`e876fb5`](https://github.com/MatthieuSarter/oxycat/commit/e876fb59c9d239863f53bbcec02224bd799f844b))
+
+### Features
+
+- **catalog**: ✨ show the total size of folders
+  ([`fcb11a7`](https://github.com/MatthieuSarter/oxycat/commit/fcb11a767fb8e1c9e21569b711da6e1efca9d71a))
+
+- **folders**: ✨ navigate the folder tree with the keyboard
+  ([`58509e0`](https://github.com/MatthieuSarter/oxycat/commit/58509e003249553acae80602627c8f32e2fb4f18))
+
+- **gui**: ✨ add a catalogs tab that compares catalogs
+  ([`5bf1b46`](https://github.com/MatthieuSarter/oxycat/commit/5bf1b462c06b14694573d0eba2c527f8083111c0))
+
+- **gui**: ✨ choose and order the columns of the tables
+  ([`e748e9f`](https://github.com/MatthieuSarter/oxycat/commit/e748e9ffed4111e3c8f263684839d43aa34dd664))
+
+- **gui**: ✨ focus the search field on its tab and on Ctrl+F
+  ([`0b56fdd`](https://github.com/MatthieuSarter/oxycat/commit/0b56fddee6d614450847e0764dfe8ad8a7eacee2))
+
+- **gui**: ✨ show each entry's share of its volume
+  ([`636e595`](https://github.com/MatthieuSarter/oxycat/commit/636e595e4c62a2456198118a849ac7696b6259d2))
+
+- **gui**: ✨ switch the share column to the parent folder and scale its bars
+  ([`c49dd61`](https://github.com/MatthieuSarter/oxycat/commit/c49dd61ec29e13ede2b160057c86a8920cf956af))
+
+
 ## v0.3.1 (2026-11-20)
 
 ### Bug Fixes
