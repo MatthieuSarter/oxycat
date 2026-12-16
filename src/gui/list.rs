@@ -8,7 +8,9 @@ use egui::{Align, Layout, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
 use super::app::Fmt;
+use crate::core::columns::{FileCol, move_column, set_shown};
 use crate::core::listing::{SortKey, share_rgb};
+use crate::i18n::Strings;
 
 /// Selected rows (indices into the displayed list).
 #[derive(Debug, Default)]
@@ -70,6 +72,82 @@ pub(super) struct Col {
     pub right: bool,
 }
 
+impl Col {
+    /// A column of the Search and Folders tables; `share` is the share column's current title and sort key.
+    pub fn file(s: &Strings, col: FileCol, share: (&'static str, SortKey)) -> Col {
+        let (title, key, width, right) = match col {
+            FileCol::Name => (s.col_name, SortKey::Name, 360.0, false),
+            FileCol::Size => (s.col_size, SortKey::Size, 95.0, true),
+            FileCol::Share => (share.0, share.1, 160.0, false),
+            FileCol::Date => (s.col_date, SortKey::Date, 135.0, false),
+            FileCol::Path => (s.col_path, SortKey::Path, 260.0, false),
+            FileCol::Volume => (s.col_catalog, SortKey::Catalog, 90.0, false),
+        };
+        Col { title, key, width, right }
+    }
+}
+
+/// Opens `add` as the context menu of a header `response`, kept open while columns are ticked and moved (until a click
+/// outside it). The table's id changes with its columns, and so does the header's: the menu gets its own id, `key`
+/// (the table and the column), so that it stays open.
+pub(super) fn column_menu_popup(
+    response: &egui::Response,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Popup::context_menu(response)
+        .id(egui::Id::unique(("column_menu", key)))
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(add);
+}
+
+/// Header context menu choosing a table's columns: a box per column to show or hide it (the first column of `all`
+/// always shows), ⏴ / ⏵ to move a shown one, and a reset to `defaults`. Returns whether `cols` changed.
+pub(super) fn columns_menu<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    s: &Strings,
+    cols: &mut Vec<T>,
+    all: &[T],
+    defaults: &[T],
+    title: impl Fn(T) -> &'static str,
+) -> bool {
+    let before = cols.clone();
+    let shown = cols.clone();
+    // One line per column: shown ones in their order (with their position), then hidden ones.
+    let mut line = |ui: &mut egui::Ui, col: T, pos: Option<usize>| {
+        ui.horizontal(|ui| {
+            let mut on = pos.is_some();
+            if ui.add_enabled(pos != Some(0), egui::Checkbox::new(&mut on, title(col))).changed() {
+                set_shown(cols, col, on, all);
+            }
+            let Some(i) = pos else {
+                return;
+            };
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let right = ui.add_enabled(i > 0 && i + 1 < shown.len(), egui::Button::new("⏵").small());
+                if right.on_hover_text(s.move_right).clicked() {
+                    move_column(cols, col, 1);
+                }
+                let left = ui.add_enabled(i > 1, egui::Button::new("⏴").small());
+                if left.on_hover_text(s.move_left).clicked() {
+                    move_column(cols, col, -1);
+                }
+            });
+        });
+    };
+    for (i, &col) in shown.iter().enumerate() {
+        line(ui, col, Some(i));
+    }
+    for &col in all.iter().filter(|c| !shown.contains(c)) {
+        line(ui, col, None);
+    }
+    ui.separator();
+    if ui.button(s.reset_columns).clicked() {
+        *cols = defaults.to_vec();
+    }
+    *cols != before
+}
+
 /// What happened in the table this frame.
 #[derive(Debug, Default)]
 pub(super) struct TableOutput {
@@ -83,6 +161,7 @@ pub(super) struct TableOutput {
 /// Draws the table. `cell(row, col)` gives a cell's text, the first column being the name, drawn after a folder or
 /// file icon, and a share column ([`SortKey::Share`] or [`SortKey::ParentShare`], with a switch between both in its
 /// header) the label of a bar filled to `share(row)` (in tenths of a percent); `is_dir(row)` picks that icon and, with `medium(row)`, drives the context menu.
+/// Right-clicking a header shows `header_menu` (the column chooser).
 #[allow(clippy::too_many_arguments, reason = "plain drawing helper shared by two tabs")]
 pub(super) fn file_table(
     ui: &mut egui::Ui,
@@ -97,12 +176,14 @@ pub(super) fn file_table(
     share: impl Fn(usize) -> u16,
     is_dir: impl Fn(usize) -> bool,
     medium: impl Fn(usize) -> bool,
+    header_menu: &mut dyn FnMut(&mut egui::Ui),
 ) -> TableOutput {
     let s = fmt.s;
     let mut out = TableOutput::default();
     let modifiers = ui.input(|i| i.modifiers);
     let mut table = TableBuilder::new(ui)
-        .id_salt(id)
+        // Column widths are kept by position: a new column layout starts afresh.
+        .id_salt((id, cols.iter().map(|c| if is_share(c.key) { SortKey::Share } else { c.key }).collect::<Vec<_>>()))
         .striped(true)
         .resizable(true)
         .sense(Sense::click())
@@ -118,7 +199,7 @@ pub(super) fn file_table(
     table
         .header(22.0, |mut header| {
             for col in cols {
-                header.col(|ui| header_cell(ui, s.share_switch, col, sort, &mut out));
+                header.col(|ui| header_cell(ui, id, s, col, sort, &mut out, header_menu));
             }
         })
         .body(|body| {
@@ -188,18 +269,29 @@ pub(super) fn file_table(
 }
 
 /// A column header: its title, which sorts by the column when clicked, and the share column's switch.
-fn header_cell(ui: &mut egui::Ui, switch_hint: &str, col: &Col, sort: &mut (SortKey, bool), out: &mut TableOutput) {
+fn header_cell(
+    ui: &mut egui::Ui,
+    id: &str,
+    s: &Strings,
+    col: &Col,
+    sort: &mut (SortKey, bool),
+    out: &mut TableOutput,
+    header_menu: &mut dyn FnMut(&mut egui::Ui),
+) {
     let arrow = match *sort {
         (key, true) if key == col.key => " ⏶",
         (key, false) if key == col.key => " ⏷",
         _ => "",
     };
     let label = egui::Label::new(RichText::new(format!("{}{arrow}", col.title)).strong()).sense(Sense::click());
-    if ui.add(label).clicked() {
+    let response = ui.add(label).on_hover_text(s.columns_hint);
+    if response.clicked() {
         *sort = if sort.0 == col.key { (col.key, !sort.1) } else { (col.key, true) };
         out.sort_changed = true;
     }
-    if is_share(col.key) && ui.small_button("↔").on_hover_text(switch_hint).clicked() {
+    let key = if is_share(col.key) { SortKey::Share } else { col.key };
+    column_menu_popup(&response, (id, key), |ui| header_menu(ui));
+    if is_share(col.key) && ui.small_button("↔").on_hover_text(s.share_switch).clicked() {
         out.share_switched = true;
     }
 }

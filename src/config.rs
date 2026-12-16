@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::columns::FileCol;
 use crate::core::diff::DiffOptions;
+use crate::core::listing::CatalogCol;
 use crate::i18n::Lang;
 
 /// Name of the settings file, stored in the catalog directory.
@@ -58,6 +60,30 @@ pub struct Settings {
     pub share_of_parent: bool,
     /// What comparing catalogs looks at besides presence (`[diff]` table).
     pub diff: DiffOptions,
+    /// Columns shown by each table, in order (`[columns]` table).
+    pub columns: Columns,
+}
+
+/// Columns shown by each table, in order; the name always comes first (see [`crate::core::columns::normalize`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Columns {
+    /// Search results.
+    pub search: Vec<FileCol>,
+    /// Folders tab.
+    pub folders: Vec<FileCol>,
+    /// Catalogs tab.
+    pub catalogs: Vec<CatalogCol>,
+}
+
+impl Default for Columns {
+    fn default() -> Self {
+        Columns {
+            search: FileCol::SEARCH.to_vec(),
+            folders: FileCol::FOLDERS.to_vec(),
+            catalogs: CatalogCol::DEFAULT.to_vec(),
+        }
+    }
 }
 
 impl Default for Settings {
@@ -73,6 +99,7 @@ impl Default for Settings {
             group_identical: true,
             share_of_parent: false,
             diff: DiffOptions::default(),
+            columns: Columns::default(),
         }
     }
 }
@@ -112,8 +139,10 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use super::{SETTINGS_FILE, Settings, ThemeChoice, load_settings, resolve_catalog_dir, save_settings};
+    use super::{Columns, SETTINGS_FILE, Settings, ThemeChoice, load_settings, resolve_catalog_dir, save_settings};
+    use crate::core::columns::FileCol;
     use crate::core::diff::DiffOptions;
+    use crate::core::listing::CatalogCol;
     use crate::i18n::Lang;
 
     const EXE: &str = "/opt/oxycat";
@@ -180,6 +209,33 @@ mod tests {
     }
 
     #[test]
+    fn columns_default_and_partial() {
+        let defaults = Columns::default();
+        assert_eq!(defaults.search, FileCol::SEARCH);
+        assert_eq!(defaults.folders, FileCol::FOLDERS);
+        assert_eq!(
+            defaults.catalogs,
+            [
+                CatalogCol::Name,
+                CatalogCol::FilesSize,
+                CatalogCol::Capacity,
+                CatalogCol::Used,
+                CatalogCol::Free,
+                CatalogCol::Files,
+                CatalogCol::Folders,
+                CatalogCol::CatalogedOn,
+                CatalogCol::Source,
+            ]
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join(SETTINGS_FILE), "[columns]\nfolders = [\"name\", \"date\"]\n").unwrap();
+        let (settings, warning) = load_settings(tmp.path());
+        assert!(warning.is_none());
+        assert_eq!(settings.columns.folders, [FileCol::Name, FileCol::Date]);
+        assert_eq!(settings.columns.search, FileCol::SEARCH);
+    }
+
+    #[test]
     fn roundtrip() {
         let tmp = tempfile::tempdir().unwrap();
         let settings = Settings {
@@ -193,6 +249,11 @@ mod tests {
             group_identical: false,
             share_of_parent: true,
             diff: DiffOptions { sizes: false, dates: true },
+            columns: Columns {
+                search: vec![FileCol::Name, FileCol::Path],
+                folders: vec![FileCol::Name],
+                catalogs: vec![CatalogCol::Name, CatalogCol::Serial],
+            },
         };
         save_settings(tmp.path(), &settings).unwrap();
         assert_eq!(load_settings(tmp.path()), (settings, None));

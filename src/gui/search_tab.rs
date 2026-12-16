@@ -9,8 +9,9 @@ use jiff::ZonedDateTime;
 
 use super::app::OxycatApp;
 use super::folders_tab::Target;
-use super::list::{Col, FileAction, Selection, file_table};
+use super::list::{Col, FileAction, Selection, columns_menu, file_table};
 use crate::catalog::store::CatalogInfo;
+use crate::core::columns::{FileCol, normalize};
 use crate::core::form::{FormError, SearchForm, parse_form};
 use crate::core::listing::{
     HitRow, SHARE_FULL, SortKey, hit_rows, ids_by_catalog, permille, selection_total, share_ppb, sort_rows,
@@ -329,18 +330,14 @@ impl OxycatApp {
         let s = self.fmt.s;
         let (share_title, share_key) = self.share_column();
         let of_parent = self.settings.share_of_parent;
-        let cols = [
-            Col { title: s.col_name, key: SortKey::Name, width: 320.0, right: false },
-            Col { title: s.col_size, key: SortKey::Size, width: 90.0, right: true },
-            Col { title: share_title, key: share_key, width: 160.0, right: false },
-            Col { title: s.col_date, key: SortKey::Date, width: 130.0, right: false },
-            Col { title: s.col_path, key: SortKey::Path, width: 260.0, right: false },
-            Col { title: s.col_catalog, key: SortKey::Catalog, width: 90.0, right: false },
-        ];
+        let layout = normalize(&self.settings.columns.search, &FileCol::SEARCH);
+        let cols: Vec<Col> = layout.iter().map(|&c| Col::file(s, c, (share_title, share_key))).collect();
+        let mut changed = false;
         let available: HashMap<PathBuf, bool> =
             self.listing.catalogs.iter().map(|c| (c.file.clone(), self.locate(&c.volume).is_some())).collect();
         let fmt = &self.fmt;
         let SearchTab { rows, selection, sort, .. } = &mut self.search;
+        let chosen = &mut self.settings.columns.search;
         let ppb = |h: &Hit| share_ppb(h.entry.size, if of_parent { h.parent_bytes } else { h.catalog_bytes });
         let largest = rows.iter().map(|r| ppb(&r[0])).max().unwrap_or(0);
         let out = file_table(
@@ -354,19 +351,27 @@ impl OxycatApp {
             None,
             |i, c| {
                 let hit = &rows[i][0];
-                match c {
-                    0 => hit.entry.name.clone(),
-                    1 => hit.entry.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
-                    2 => fmt.percent(permille(ppb(hit), SHARE_FULL)),
-                    3 => fmt.date(hit.entry.mtime),
-                    4 => hit.path.clone(),
-                    _ => volume_names(&rows[i]),
+                match layout[c] {
+                    FileCol::Name => hit.entry.name.clone(),
+                    FileCol::Size => hit.entry.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
+                    FileCol::Share => fmt.percent(permille(ppb(hit), SHARE_FULL)),
+                    FileCol::Date => fmt.date(hit.entry.mtime),
+                    FileCol::Path => hit.path.clone(),
+                    FileCol::Volume => volume_names(&rows[i]),
                 }
             },
             |i| permille(ppb(&rows[i][0]), largest),
             |i| rows[i][0].entry.is_dir,
             |i| rows[i].iter().any(|h| available.get(&h.catalog_file).copied().unwrap_or(false)),
+            &mut |ui| {
+                *chosen = normalize(chosen, &FileCol::SEARCH);
+                let title = |c| Col::file(s, c, (share_title, share_key)).title;
+                changed |= columns_menu(ui, s, chosen, &FileCol::SEARCH, &FileCol::SEARCH, title);
+            },
         );
+        if changed {
+            self.save_settings();
+        }
         if out.share_switched {
             self.switch_share();
         }

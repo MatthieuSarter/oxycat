@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use jiff::Timestamp;
 use jiff::fmt::strtime;
 use jiff::tz::TimeZone;
+use serde::{Deserialize, Serialize};
 
 use super::fold::fold;
 use super::model::{Entry, Hit, Volume};
@@ -26,42 +27,57 @@ pub fn filter_catalogs<'a>(cats: &'a [CatalogInfo], filter: &str) -> Vec<&'a Cat
 }
 
 /// Columns of the catalog table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CatalogCol {
     Name,
     Comment,
     Archive,
     Preserved,
     /// Total size of the cataloged files.
-    Bytes,
+    FilesSize,
     Used,
-    Total,
+    /// Volume capacity.
+    Capacity,
     Free,
     Files,
     Folders,
     Serial,
     Filesystem,
     Source,
-    CatalogedAt,
+    CatalogedOn,
 }
 
 impl CatalogCol {
-    /// Every column, in display order.
+    /// Columns shown by default, in their default order.
+    pub const DEFAULT: [CatalogCol; 9] = [
+        CatalogCol::Name,
+        CatalogCol::FilesSize,
+        CatalogCol::Capacity,
+        CatalogCol::Used,
+        CatalogCol::Free,
+        CatalogCol::Files,
+        CatalogCol::Folders,
+        CatalogCol::CatalogedOn,
+        CatalogCol::Source,
+    ];
+
+    /// Every column, in the order the column menu lists hidden ones.
     pub const ALL: [CatalogCol; 14] = [
         CatalogCol::Name,
         CatalogCol::Comment,
         CatalogCol::Archive,
         CatalogCol::Preserved,
-        CatalogCol::Bytes,
+        CatalogCol::FilesSize,
         CatalogCol::Used,
-        CatalogCol::Total,
+        CatalogCol::Capacity,
         CatalogCol::Free,
         CatalogCol::Files,
         CatalogCol::Folders,
         CatalogCol::Serial,
         CatalogCol::Filesystem,
         CatalogCol::Source,
-        CatalogCol::CatalogedAt,
+        CatalogCol::CatalogedOn,
     ];
 }
 
@@ -81,16 +97,16 @@ pub fn sort_catalogs(cats: &mut [&CatalogInfo], col: CatalogCol, ascending: bool
             CatalogCol::Comment => fold(&x.comment).cmp(&fold(&y.comment)),
             CatalogCol::Archive => x.archive.cmp(&y.archive),
             CatalogCol::Preserved => x.preserved.cmp(&y.preserved),
-            CatalogCol::Bytes => a.bytes.cmp(&b.bytes),
+            CatalogCol::FilesSize => a.bytes.cmp(&b.bytes),
             CatalogCol::Used => used_bytes(x).cmp(&used_bytes(y)),
-            CatalogCol::Total => x.total_bytes.cmp(&y.total_bytes),
+            CatalogCol::Capacity => x.total_bytes.cmp(&y.total_bytes),
             CatalogCol::Free => x.free_bytes.cmp(&y.free_bytes),
             CatalogCol::Files => x.file_count.cmp(&y.file_count),
             CatalogCol::Folders => x.dir_count.cmp(&y.dir_count),
             CatalogCol::Serial => text(x.serial.as_deref()).cmp(&text(y.serial.as_deref())),
             CatalogCol::Filesystem => text(x.filesystem.as_deref()).cmp(&text(y.filesystem.as_deref())),
             CatalogCol::Source => fold(&x.source_path).cmp(&fold(&y.source_path)),
-            CatalogCol::CatalogedAt => x.cataloged_at.cmp(&y.cataloged_at),
+            CatalogCol::CatalogedOn => x.cataloged_at.cmp(&y.cataloged_at),
         }
     };
     cats.sort_by(|a, b| {
@@ -100,7 +116,7 @@ pub fn sort_catalogs(cats: &mut [&CatalogInfo], col: CatalogCol, ascending: bool
 }
 
 /// Columns a list can be sorted by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SortKey {
     /// Entry name.
     #[default]
@@ -437,7 +453,7 @@ mod tests {
         assert_eq!(order(CatalogCol::Files, false), ["C", "B", "A"]);
         assert_eq!(order(CatalogCol::Comment, true), ["A", "C", "B"]);
         // Unknown values first; equal values by name.
-        assert_eq!(order(CatalogCol::Total, true), ["B", "A", "C"]);
+        assert_eq!(order(CatalogCol::Capacity, true), ["B", "A", "C"]);
         assert_eq!(order(CatalogCol::Name, false), ["C", "B", "A"]);
     }
 

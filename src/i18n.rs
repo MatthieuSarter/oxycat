@@ -290,6 +290,12 @@ pub struct Strings {
     pub diff_failed: &'static str,
     pub diff_missing: &'static str,
     pub diff_folder: &'static str,
+
+    // Column menu of the tables.
+    pub columns_hint: &'static str,
+    pub reset_columns: &'static str,
+    pub move_left: &'static str,
+    pub move_right: &'static str,
 }
 
 /// French strings.
@@ -453,6 +459,10 @@ pub static FR: Strings = Strings {
     diff_failed: "Comparaison impossible : {error}",
     diff_missing: "Absent",
     diff_folder: "Dossier",
+    columns_hint: "Clic droit : choisir et ordonner les colonnes",
+    reset_columns: "Rétablir les colonnes par défaut",
+    move_left: "Déplacer à gauche",
+    move_right: "Déplacer à droite",
 };
 
 /// English strings.
@@ -616,6 +626,10 @@ pub static EN: Strings = Strings {
     diff_failed: "Comparison failed: {error}",
     diff_missing: "Missing",
     diff_folder: "Folder",
+    columns_hint: "Right-click: choose and order columns",
+    reset_columns: "Reset columns to default",
+    move_left: "Move left",
+    move_right: "Move right",
 };
 
 /// Spanish strings.
@@ -779,6 +793,10 @@ pub static ES: Strings = Strings {
     diff_failed: "Comparación imposible: {error}",
     diff_missing: "Ausente",
     diff_folder: "Carpeta",
+    columns_hint: "Clic derecho: elegir y ordenar las columnas",
+    reset_columns: "Restablecer las columnas por defecto",
+    move_left: "Mover a la izquierda",
+    move_right: "Mover a la derecha",
 };
 
 /// The strings of a language.

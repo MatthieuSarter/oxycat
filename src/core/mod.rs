@@ -1,5 +1,6 @@
 //! Pure business logic: no filesystem, database, clock, environment or locale access.
 
+pub mod columns;
 pub mod diff;
 pub mod fold;
 pub mod form;

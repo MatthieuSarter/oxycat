@@ -323,3 +323,21 @@ fn search_tab_and_ctrl_f_select_the_search_text() {
         assert_eq!(harness.state().search.form.pattern, word);
     }
 }
+
+#[test]
+fn folders_columns_can_be_hidden() {
+    use crate::core::columns::FileCol;
+    let (tmp, info) = catalog_of("B1", &[("a.txt", Some(1))]);
+    let mut harness = harness(CatalogDir::new(tmp.path().to_path_buf()));
+    harness.run_steps(2);
+    harness.state_mut().open_folder(&info.file, None, None);
+    harness.run_steps(2);
+    // The menu stays open while columns change, as long as the clicked header stays.
+    harness.query_all_by(|n| n.value().is_some_and(|v| v == "Size")).last().unwrap().click_secondary();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::CheckBox, "Date").click();
+    harness.run_steps(3);
+    assert_eq!(harness.state().settings.columns.folders, [FileCol::Name, FileCol::Size, FileCol::Share]);
+    // The name column cannot be hidden.
+    assert!(harness.get_by_role_and_label(Role::CheckBox, "Name").accesskit_node().is_disabled());
+}

@@ -5,10 +5,11 @@ use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, PathBuf};
 use std::time::SystemTime;
 
 use super::app::{OxycatApp, Tab};
-use super::list::{Col, CopyWhat, FileAction, Selection, file_table};
+use super::list::{Col, CopyWhat, FileAction, Selection, columns_menu, file_table};
 use super::tree::{toggle_folder, tree_key_pressed, tree_view};
 use crate::catalog::query::{ancestors, children, dir_tree, subtree_dirs};
 use crate::catalog::store::{CatalogInfo, open_read};
+use crate::core::columns::{FileCol, normalize};
 use crate::core::listing::{
     DirTree, NEWLINE, SHARE_FULL, SortKey, TreeKey, TreeMove, filter_catalogs, permille, rows_to_tsv, selection_total,
     share_ppb, sort_entries, tree_key, tree_text, visible_tree,
@@ -196,15 +197,13 @@ impl OxycatApp {
         let s = self.fmt.s;
         let (share_title, share_key) = self.share_column();
         let of_parent = self.settings.share_of_parent;
-        let cols = [
-            Col { title: s.col_name, key: SortKey::Name, width: 420.0, right: false },
-            Col { title: s.col_size, key: SortKey::Size, width: 100.0, right: true },
-            Col { title: share_title, key: share_key, width: 160.0, right: false },
-            Col { title: s.col_date, key: SortKey::Date, width: 140.0, right: false },
-        ];
+        let layout = normalize(&self.settings.columns.folders, &FileCol::FOLDERS);
+        let cols: Vec<Col> = layout.iter().map(|&c| Col::file(s, c, (share_title, share_key))).collect();
+        let mut changed = false;
         let medium = self.locate(&info.volume).is_some();
         let fmt = &self.fmt;
         let FoldersTab { rows, selection, sort, scroll_to, .. } = &mut self.folders;
+        let chosen = &mut self.settings.columns.folders;
         // The parent of every row is the current folder, whose total is theirs.
         let total =
             if of_parent { rows.iter().filter_map(|e| e.size).fold(0, u64::saturating_add) } else { info.bytes };
@@ -220,17 +219,26 @@ impl OxycatApp {
             scroll_to.take(),
             |i, c| {
                 let e = &rows[i];
-                match c {
-                    0 => e.name.clone(),
-                    1 => e.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
-                    2 => fmt.percent(permille(share_ppb(e.size, total), SHARE_FULL)),
-                    _ => fmt.date(e.mtime),
+                match layout[c] {
+                    FileCol::Name => e.name.clone(),
+                    FileCol::Size => e.size.map_or_else(|| "—".to_owned(), |b| fmt.size(b)),
+                    FileCol::Share => fmt.percent(permille(share_ppb(e.size, total), SHARE_FULL)),
+                    FileCol::Date => fmt.date(e.mtime),
+                    FileCol::Path | FileCol::Volume => String::new(),
                 }
             },
             |i| permille(share_ppb(rows[i].size, total), largest),
             |i| rows[i].is_dir,
             |_| medium,
+            &mut |ui| {
+                *chosen = normalize(chosen, &FileCol::FOLDERS);
+                let title = |c| Col::file(s, c, (share_title, share_key)).title;
+                changed |= columns_menu(ui, s, chosen, &FileCol::FOLDERS, &FileCol::FOLDERS, title);
+            },
         );
+        if changed {
+            self.save_settings();
+        }
         if out.share_switched {
             self.switch_share();
         }

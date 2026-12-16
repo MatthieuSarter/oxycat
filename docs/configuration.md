@@ -34,6 +34,11 @@ defaults are used (the file is not overwritten until a setting is changed).
 | `group_identical` | `true` | search results identical but for their volume shown as one row |
 | `[diff]` `sizes` | `true` | comparing catalogs reports files of different sizes |
 | `[diff]` `dates` | `false` | comparing catalogs reports files whose dates are more than 2 s apart |
+| `[columns]` `search` | `["name", "size", "share", "date", "path", "volume"]` | columns of the search results, in order |
+| `[columns]` `folders` | `["name", "size", "share", "date"]` | columns of the Folders tab, in order |
+| `[columns]` `catalogs` | `["name", "files_size", "capacity", "used", "free", "files", "folders", "cataloged_on", "source"]` | columns of the Catalogs tab, in order; also `comment`, `archive`, `preserved`, `serial`, `filesystem` |
+
+The name column is always shown first, whatever `[columns]` says; unknown column names make the file invalid.
 
 Language defaults: French and Spanish show dates as `%d/%m/%Y %H:%M`, English as `%Y-%m-%d %H:%M`; thousands are
 separated by a narrow space in French, `,` in English and `.` in Spanish.

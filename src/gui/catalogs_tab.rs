@@ -11,10 +11,11 @@ use egui::{Align, Color32, Layout, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
 use super::app::OxycatApp;
-use super::list::{Selection, entry_icon};
+use super::list::{Selection, column_menu_popup, columns_menu, entry_icon};
 use super::tree::{toggle_folder, tree_view};
 use crate::catalog::store::CatalogInfo;
 use crate::compare::{CompareResult, compare};
+use crate::core::columns::normalize;
 use crate::core::diff::{Attrs, Cell, Diff};
 use crate::core::listing::{
     CatalogCol, DirTree, TreeKey, TreeMove, selection_total, sort_catalogs, tree_key, used_bytes, visible_tree,
@@ -133,16 +134,16 @@ fn title(s: &Strings, col: CatalogCol) -> &'static str {
         CatalogCol::Comment => s.comment,
         CatalogCol::Archive => s.archive,
         CatalogCol::Preserved => s.preserved,
-        CatalogCol::Bytes => s.col_files_size,
+        CatalogCol::FilesSize => s.col_files_size,
         CatalogCol::Used => s.used,
-        CatalogCol::Total => s.total,
+        CatalogCol::Capacity => s.total,
         CatalogCol::Free => s.free,
         CatalogCol::Files => s.files,
         CatalogCol::Folders => s.folders,
         CatalogCol::Serial => s.serial,
         CatalogCol::Filesystem => s.filesystem,
         CatalogCol::Source => s.source,
-        CatalogCol::CatalogedAt => s.cataloged_on,
+        CatalogCol::CatalogedOn => s.cataloged_on,
     }
 }
 
@@ -150,9 +151,9 @@ fn title(s: &Strings, col: CatalogCol) -> &'static str {
 fn numeric(col: CatalogCol) -> bool {
     matches!(
         col,
-        CatalogCol::Bytes
+        CatalogCol::FilesSize
             | CatalogCol::Used
-            | CatalogCol::Total
+            | CatalogCol::Capacity
             | CatalogCol::Free
             | CatalogCol::Files
             | CatalogCol::Folders
@@ -184,16 +185,16 @@ impl OxycatApp {
             CatalogCol::Comment => v.comment.clone(),
             CatalogCol::Archive => flag(v.archive),
             CatalogCol::Preserved => flag(v.preserved),
-            CatalogCol::Bytes => self.fmt.size(c.bytes),
+            CatalogCol::FilesSize => self.fmt.size(c.bytes),
             CatalogCol::Used => size(used_bytes(v)),
-            CatalogCol::Total => size(v.total_bytes),
+            CatalogCol::Capacity => size(v.total_bytes),
             CatalogCol::Free => size(v.free_bytes),
             CatalogCol::Files => self.fmt.int(v.file_count),
             CatalogCol::Folders => self.fmt.int(v.dir_count),
             CatalogCol::Serial => v.serial.clone().unwrap_or_else(dash),
             CatalogCol::Filesystem => v.filesystem.clone().unwrap_or_else(dash),
             CatalogCol::Source => v.source_path.clone(),
-            CatalogCol::CatalogedAt => self.fmt.date(Some(v.cataloged_at)),
+            CatalogCol::CatalogedOn => self.fmt.date(Some(v.cataloged_at)),
         }
     }
 
@@ -443,26 +444,29 @@ impl OxycatApp {
             return;
         }
         ui.add_space(4.0);
+        let layout = normalize(&self.settings.columns.catalogs, &CatalogCol::ALL);
         let cells: Vec<Vec<String>> =
-            self.sorted_catalogs().iter().map(|c| CatalogCol::ALL.map(|col| self.cell(c, col)).to_vec()).collect();
+            self.sorted_catalogs().iter().map(|c| layout.iter().map(|&col| self.cell(c, col)).collect()).collect();
         let files: Vec<PathBuf> = self.sorted_catalogs().iter().map(|c| c.file.clone()).collect();
         let modifiers = ui.input(|i| i.modifiers);
-        let (mut sort_by, mut open) = (None, None);
+        let (mut sort_by, mut open, mut changed) = (None, None, false);
         let CatalogsTab { selection, sort, .. } = &mut self.catalogs;
+        let chosen = &mut self.settings.columns.catalogs;
         let mut table = TableBuilder::new(ui)
-            .id_salt("catalogs_table")
+            // Column widths are kept by position: a new column layout starts afresh.
+            .id_salt(("catalogs_table", &layout))
             .striped(true)
             .resizable(true)
             .sense(Sense::click())
             .auto_shrink([false, false])
             .cell_layout(Layout::left_to_right(Align::Center));
-        for (i, _) in CatalogCol::ALL.iter().enumerate() {
-            let column = if i + 1 == CatalogCol::ALL.len() { Column::remainder() } else { Column::initial(110.0) };
+        for i in 0..layout.len() {
+            let column = if i + 1 == layout.len() { Column::remainder() } else { Column::initial(110.0) };
             table = table.column(column.at_least(40.0).clip(true));
         }
         table
             .header(22.0, |mut header| {
-                for col in CatalogCol::ALL {
+                for &col in &layout {
                     header.col(|ui| {
                         let arrow = match *sort {
                             (c, true) if c == col => " ⏶",
@@ -470,9 +474,16 @@ impl OxycatApp {
                             _ => "",
                         };
                         let text = RichText::new(format!("{}{arrow}", title(s, col))).strong();
-                        if ui.add(egui::Label::new(text).sense(Sense::click())).clicked() {
+                        let response =
+                            ui.add(egui::Label::new(text).sense(Sense::click())).on_hover_text(s.columns_hint);
+                        if response.clicked() {
                             sort_by = Some(col);
                         }
+                        column_menu_popup(&response, ("catalogs_table", col), |ui| {
+                            *chosen = normalize(chosen, &CatalogCol::ALL);
+                            let title = |c| title(s, c);
+                            changed |= columns_menu(ui, s, chosen, &CatalogCol::ALL, &CatalogCol::DEFAULT, title);
+                        });
                     });
                 }
             })
@@ -480,7 +491,7 @@ impl OxycatApp {
                 body.rows(20.0, cells.len(), |mut row| {
                     let index = row.index();
                     row.set_selected(selection.rows.contains(&index));
-                    for (c, col) in CatalogCol::ALL.into_iter().enumerate() {
+                    for (c, &col) in layout.iter().enumerate() {
                         row.col(|ui| {
                             let label = egui::Label::new(&cells[index][c]).truncate().selectable(false);
                             if numeric(col) {
@@ -499,6 +510,10 @@ impl OxycatApp {
                     }
                 });
             });
+        if changed {
+            self.save_settings();
+        }
+        let CatalogsTab { selection, sort, .. } = &mut self.catalogs;
         if let Some(col) = sort_by {
             *sort = if sort.0 == col { (col, !sort.1) } else { (col, true) };
             selection.clear();
@@ -604,6 +619,37 @@ mod tests {
         harness.get_by_role_and_label(Role::Button, "🖴 Catalogs").click();
         harness.run_steps(2);
         assert_eq!(harness.state().tab, Tab::Catalogs);
+    }
+
+    /// Right-clicks the header showing `title` and steps until its menu is open.
+    pub(super) fn header_menu(harness: &mut Harness<'static, OxycatApp>, title: &str) {
+        harness.query_all_by(|n| n.value().is_some_and(|v| v == title)).last().unwrap().click_secondary();
+        harness.run_steps(3);
+    }
+
+    #[test]
+    fn columns_are_chosen_ordered_and_saved() {
+        use crate::core::listing::CatalogCol::{
+            Capacity, CatalogedOn, Files, FilesSize, Folders, Free, Name, Serial, Source, Used,
+        };
+        let dir = catalogs(&[("Disk A", &[("x.txt", Some(3))])]);
+        let mut harness = catalogs_tab(&dir);
+        assert!(!shows(&harness, "Serial number"));
+        header_menu(&mut harness, "Capacity");
+        harness.get_by_role_and_label(Role::CheckBox, "Serial number").click();
+        harness.run_steps(3);
+        let shown = [Name, FilesSize, Capacity, Used, Free, Files, Folders, CatalogedOn, Source, Serial];
+        assert_eq!(harness.state().settings.columns.catalogs, shown);
+        // The last ⏴ moves the last column left.
+        harness.get_all_by_label("⏴").last().unwrap().click();
+        harness.run_steps(3);
+        let moved = [Name, FilesSize, Capacity, Used, Free, Files, Folders, CatalogedOn, Serial, Source];
+        assert_eq!(harness.state().settings.columns.catalogs, moved);
+        let saved = crate::config::load_settings(dir.path()).0;
+        assert_eq!(saved.columns.catalogs, moved);
+        harness.get_by_label("Reset columns to default").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().settings.columns.catalogs, crate::core::listing::CatalogCol::DEFAULT);
     }
 
     #[test]
@@ -727,7 +773,7 @@ mod tests {
         let harness = catalogs_tab(&catalogs(&[]));
         let font = egui::FontId::proportional(14.0);
         harness.ctx.fonts_mut(|f| {
-            for c in ['✅', '⛔', '⚠', '🖴'] {
+            for c in ['✅', '⛔', '⚠', '🖴', '⏴', '⏵'] {
                 assert!(f.has_glyph(&font, c), "{c}");
             }
         });

@@ -15,6 +15,9 @@ them while the media are unplugged. Settings and catalog location: see [configur
   *Refresh*, *Rename*, *Delete*. The ◀ button collapses the panel to the bare list of catalogs (as wide as the longest
   name); ▶ expands it again.
 - **Search**, **Folders** and **Catalogs** tabs on the right, with a status bar at the bottom.
+- **Columns**: right-click a table header to show or hide columns (the name always shows, first) and move them with
+  ⏴ / ⏵; *Reset columns to default* restores the default set. The choice is remembered for each table (Search,
+  Folders, Catalogs).
 
 ## Cataloging a medium
 
@@ -117,8 +120,9 @@ plugged in, and where.
 
 ## Catalogs tab and comparison
 
-The Catalogs tab lists the catalogs as a table: name, comment, *Archive*, *Preserved*, size of the cataloged files,
-used / total / free space, file and folder counts, serial number, filesystem, source and cataloging date. Click a
+The Catalogs tab lists the catalogs as a table: name, size of the cataloged files, capacity, used and free space,
+file and folder counts, cataloging date and source; comment, *Archive*, *Preserved*, serial number and filesystem
+columns can be added from the header's menu. Click a
 header to sort by that column (again to reverse). Double-click a catalog to browse it in the Folders tab.
 
 To check that volumes meant to hold the same content really do, select two catalogs or more (Ctrl+click,
