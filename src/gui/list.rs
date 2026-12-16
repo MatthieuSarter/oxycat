@@ -29,7 +29,7 @@ impl Selection {
     }
 
     /// Click with Ctrl (toggle) or Shift (range from the last clicked row) like a file manager.
-    fn click(&mut self, row: usize, modifiers: egui::Modifiers) {
+    pub fn click(&mut self, row: usize, modifiers: egui::Modifiers) {
         match self.anchor {
             Some(anchor) if modifiers.shift => self.rows = (anchor.min(row)..=anchor.max(row)).collect(),
             _ if modifiers.command => {
@@ -222,7 +222,7 @@ fn share_bar(ui: &mut egui::Ui, permille: u16, label: String) {
 }
 
 /// Folder or file icon in front of an entry name: the OS icon of the file type when there is one.
-fn entry_icon(ui: &mut egui::Ui, is_dir: bool, name: &str) {
+pub(super) fn entry_icon(ui: &mut egui::Ui, is_dir: bool, name: &str) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
     if is_dir {
         paint_folder(ui.painter(), rect, false);

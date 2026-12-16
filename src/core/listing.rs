@@ -10,7 +10,7 @@ use jiff::fmt::strtime;
 use jiff::tz::TimeZone;
 
 use super::fold::fold;
-use super::model::{Entry, Hit};
+use super::model::{Entry, Hit, Volume};
 use crate::catalog::store::CatalogInfo;
 
 /// Line ending of exported text: the platform's own, so pasted or saved text looks native.
@@ -23,6 +23,80 @@ pub fn filter_catalogs<'a>(cats: &'a [CatalogInfo], filter: &str) -> Vec<&'a Cat
     cats.iter()
         .filter(|c| fold(&c.volume.name).contains(&needle) || fold(&c.volume.comment).contains(&needle))
         .collect()
+}
+
+/// Columns of the catalog table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogCol {
+    Name,
+    Comment,
+    Archive,
+    Preserved,
+    /// Total size of the cataloged files.
+    Bytes,
+    Used,
+    Total,
+    Free,
+    Files,
+    Folders,
+    Serial,
+    Filesystem,
+    Source,
+    CatalogedAt,
+}
+
+impl CatalogCol {
+    /// Every column, in display order.
+    pub const ALL: [CatalogCol; 14] = [
+        CatalogCol::Name,
+        CatalogCol::Comment,
+        CatalogCol::Archive,
+        CatalogCol::Preserved,
+        CatalogCol::Bytes,
+        CatalogCol::Used,
+        CatalogCol::Total,
+        CatalogCol::Free,
+        CatalogCol::Files,
+        CatalogCol::Folders,
+        CatalogCol::Serial,
+        CatalogCol::Filesystem,
+        CatalogCol::Source,
+        CatalogCol::CatalogedAt,
+    ];
+}
+
+/// Used space of a volume: total minus free, when both are known.
+#[must_use]
+pub fn used_bytes(v: &Volume) -> Option<u64> {
+    v.total_bytes.zip(v.free_bytes).map(|(total, free)| total.saturating_sub(free))
+}
+
+/// Sorts catalogs by a column: text by folded text, unknown values first; equal values by folded name.
+pub fn sort_catalogs(cats: &mut [&CatalogInfo], col: CatalogCol, ascending: bool) {
+    let text = |s: Option<&str>| s.map(fold);
+    let by = |a: &CatalogInfo, b: &CatalogInfo| {
+        let (x, y) = (&a.volume, &b.volume);
+        match col {
+            CatalogCol::Name => Ordering::Equal,
+            CatalogCol::Comment => fold(&x.comment).cmp(&fold(&y.comment)),
+            CatalogCol::Archive => x.archive.cmp(&y.archive),
+            CatalogCol::Preserved => x.preserved.cmp(&y.preserved),
+            CatalogCol::Bytes => a.bytes.cmp(&b.bytes),
+            CatalogCol::Used => used_bytes(x).cmp(&used_bytes(y)),
+            CatalogCol::Total => x.total_bytes.cmp(&y.total_bytes),
+            CatalogCol::Free => x.free_bytes.cmp(&y.free_bytes),
+            CatalogCol::Files => x.file_count.cmp(&y.file_count),
+            CatalogCol::Folders => x.dir_count.cmp(&y.dir_count),
+            CatalogCol::Serial => text(x.serial.as_deref()).cmp(&text(y.serial.as_deref())),
+            CatalogCol::Filesystem => text(x.filesystem.as_deref()).cmp(&text(y.filesystem.as_deref())),
+            CatalogCol::Source => fold(&x.source_path).cmp(&fold(&y.source_path)),
+            CatalogCol::CatalogedAt => x.cataloged_at.cmp(&y.cataloged_at),
+        }
+    };
+    cats.sort_by(|a, b| {
+        let order = by(a, b).then_with(|| fold(&a.volume.name).cmp(&fold(&b.volume.name)));
+        if ascending { order } else { order.reverse() }
+    });
 }
 
 /// Columns a list can be sorted by.
@@ -331,9 +405,9 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     use super::{
-        DirTree, HitRow, NEWLINE, SHARE_FULL, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs, folder_totals,
-        format_timestamp, hit_rows, ids_by_catalog, permille, rows_to_tsv, selection_total, share_ppb, share_rgb,
-        sort_entries, sort_rows, tree_key, tree_text, visible_tree, volume_names,
+        CatalogCol, DirTree, HitRow, NEWLINE, SHARE_FULL, SortKey, TreeKey, TreeMove, TreeRow, filter_catalogs,
+        folder_totals, format_timestamp, hit_rows, ids_by_catalog, permille, rows_to_tsv, selection_total, share_ppb,
+        share_rgb, sort_catalogs, sort_entries, sort_rows, tree_key, tree_text, used_bytes, visible_tree, volume_names,
     };
     use crate::catalog::store::CatalogInfo;
     use crate::catalog::store::tests::sample_volume;
@@ -345,6 +419,35 @@ mod tests {
         let mut volume = sample_volume(name);
         volume.comment = comment.to_owned();
         CatalogInfo { file: format!("{name}.db").into(), volume, bytes: 0, modified: std::time::SystemTime::UNIX_EPOCH }
+    }
+
+    #[test]
+    fn sort_catalogs_by_column() {
+        let mut cats = [cat("C", "b"), cat("A", "A"), cat("B", "é")];
+        for (c, files) in cats.iter_mut().zip([5, 1, 3]) {
+            c.volume.file_count = files;
+        }
+        cats[2].volume.total_bytes = None;
+        let order = |col, ascending| {
+            let mut refs: Vec<&CatalogInfo> = cats.iter().collect();
+            sort_catalogs(&mut refs, col, ascending);
+            refs.iter().map(|c| c.volume.name.as_str()).collect::<Vec<_>>()
+        };
+        assert_eq!(order(CatalogCol::Files, true), ["A", "B", "C"]);
+        assert_eq!(order(CatalogCol::Files, false), ["C", "B", "A"]);
+        assert_eq!(order(CatalogCol::Comment, true), ["A", "C", "B"]);
+        // Unknown values first; equal values by name.
+        assert_eq!(order(CatalogCol::Total, true), ["B", "A", "C"]);
+        assert_eq!(order(CatalogCol::Name, false), ["C", "B", "A"]);
+    }
+
+    #[test]
+    fn used_bytes_needs_both() {
+        let mut v = sample_volume("V");
+        (v.total_bytes, v.free_bytes) = (Some(10), Some(4));
+        assert_eq!(used_bytes(&v), Some(6));
+        v.free_bytes = None;
+        assert_eq!(used_bytes(&v), None);
     }
 
     #[test]

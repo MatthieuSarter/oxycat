@@ -6,7 +6,7 @@ use super::app::{OxycatApp, Pending, Tab};
 use super::folders_tab::FoldersTab;
 use crate::catalog::scan::ScanOptions;
 use crate::catalog::store::MetaUpdate;
-use crate::core::listing::filter_catalogs;
+use crate::core::listing::{filter_catalogs, used_bytes};
 use crate::i18n::fill;
 
 /// Height kept for the details card under the list.
@@ -228,8 +228,8 @@ impl OxycatApp {
                 ui.label(value);
                 ui.end_row();
             };
-            if let (Some(total), Some(free)) = (v.total_bytes, v.free_bytes) {
-                row(s.used, format!("{} / {}", self.fmt.size(total.saturating_sub(free)), self.fmt.size(total)));
+            if let (Some(total), Some(free), Some(used)) = (v.total_bytes, v.free_bytes, used_bytes(v)) {
+                row(s.used, format!("{} / {}", self.fmt.size(used), self.fmt.size(total)));
                 row(s.free, self.fmt.size(free));
             }
             row(s.files, self.fmt.int(v.file_count));

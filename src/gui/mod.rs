@@ -2,10 +2,12 @@
 
 mod add_dialog;
 mod app;
+mod catalogs_tab;
 mod folders_tab;
 mod list;
 mod search_tab;
 mod sidebar;
+mod tree;
 mod windows;
 
 use crate::catalog::store::CatalogDir;

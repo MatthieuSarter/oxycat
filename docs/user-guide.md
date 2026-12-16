@@ -14,7 +14,7 @@ them while the media are unplugged. Settings and catalog location: see [configur
   Double-click a catalog to browse it; in the Folders tab a single click switches to it. Right-click: *Browse*,
   *Refresh*, *Rename*, *Delete*. The ◀ button collapses the panel to the bare list of catalogs (as wide as the longest
   name); ▶ expands it again.
-- **Search** and **Folders** tabs on the right, with a status bar at the bottom.
+- **Search**, **Folders** and **Catalogs** tabs on the right, with a status bar at the bottom.
 
 ## Cataloging a medium
 
@@ -115,6 +115,30 @@ switches it to *Share of folder*, the percentage of its parent folder's total (t
 scaled to the largest entry listed, which fills its bar: they go from green through yellow to red as they fill. On Windows, files show the icon of their type. The status bar tells whether the medium is
 plugged in, and where.
 
+## Catalogs tab and comparison
+
+The Catalogs tab lists the catalogs as a table: name, comment, *Archive*, *Preserved*, size of the cataloged files,
+used / total / free space, file and folder counts, serial number, filesystem, source and cataloging date. Click a
+header to sort by that column (again to reverse). Double-click a catalog to browse it in the Folders tab.
+
+To check that volumes meant to hold the same content really do, select two catalogs or more (Ctrl+click,
+Shift+click) and click **Compare**. Entries are matched by their path from each catalog's root, so a whole disk can
+be compared with a backup folder; names are compared exactly, case included. An entry is a difference when it is
+missing from a compared catalog or, for a file, when its size differs. Options above the result:
+
+- *Compare dates too*: files whose modification times are more than 2 seconds apart differ too (FAT's resolution;
+  a one-hour shift is reported). Folder dates are never compared: they change with their content.
+- *Ignore sizes*: only presence counts (and dates, if checked).
+
+Options are remembered; changing one compares again. The result shows only the differences: on the left, the
+folders that differ or contain a difference (same keyboard navigation as the Folders tab tree); on the right, the
+differing entries of the selected folder, with one column per catalog: ✅ present and identical, ⛔ missing, ⚠
+present but different (size, date, or a file in one catalog and a folder in another; hover for its size and date).
+A folder missing from a catalog is listed once, without its content; with three catalogs or more, the content of a
+folder is still compared between the catalogs that have it (a blank cell: the folder is missing from that catalog).
+Double-click a folder to enter it. If a compared catalog is refreshed, renamed or deleted meanwhile, a notice asks to
+compare again. *⬅ Catalogs* goes back to the table.
+
 ## Actions on entries
 
 Select rows (Ctrl+click, Shift+click) and right-click:
@@ -146,6 +170,9 @@ its paths those of its first plugged-in volume.
 | ← | Folder tree: collapse an open folder, or else go to the parent |
 | → | Folder tree: expand a closed folder, or else go to its first sub-folder |
 | A letter | Folder tree: go to the next folder starting with it |
+
+The folder tree keys also work in the comparison tree of the Catalogs tab; copying works in the Search and Folders
+tabs only.
 
 Apart from Ctrl+F and Enter, shortcuts do nothing while a text field has the cursor.
 

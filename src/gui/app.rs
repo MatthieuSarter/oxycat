@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use jiff::tz::TimeZone;
 
 use super::add_dialog::{AddDialog, ScanJob};
+use super::catalogs_tab::CatalogsTab;
 use super::folders_tab::FoldersTab;
 use super::search_tab::SearchTab;
 use super::windows::SettingsDraft;
@@ -20,11 +21,12 @@ use crate::core::units::{NumberFormat, format_int, format_permille, format_size}
 use crate::i18n::{Lang, Strings, date_format, detect, fill, number_format, strings};
 use crate::platform;
 
-/// The two tabs of the right-hand side.
+/// The tabs of the right-hand side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     Search,
     Folders,
+    Catalogs,
 }
 
 /// Language-dependent formatting, rebuilt when the language or the settings change.
@@ -103,6 +105,7 @@ pub struct OxycatApp {
     pub(super) banner: Option<String>,
     pub(super) search: SearchTab,
     pub(super) folders: FoldersTab,
+    pub(super) catalogs: CatalogsTab,
     pub(super) add: Option<AddDialog>,
     pub(super) job: Option<ScanJob>,
     pub(super) pending: Option<Pending>,
@@ -143,6 +146,7 @@ impl OxycatApp {
             banner,
             search: SearchTab::default(),
             folders: FoldersTab::default(),
+            catalogs: CatalogsTab::default(),
             add: None,
             job: None,
             pending: None,
@@ -162,6 +166,8 @@ impl OxycatApp {
     /// Re-reads the catalog directory; new catalogs start checked.
     pub(super) fn reload(&mut self) {
         self.listing = self.dir.list();
+        // Rows of the catalog table may have moved.
+        self.catalogs.selection.clear();
         self.fingerprint = fingerprint(self.dir.root());
         for c in &self.listing.catalogs {
             if self.known.insert(c.file.clone()) {
@@ -329,6 +335,7 @@ impl eframe::App for OxycatApp {
         let ctx = ui.ctx().clone();
         self.poll_catalogs();
         self.poll_job();
+        self.poll_compare();
         if let Err(e) = self.search.poll(self.settings.group_identical) {
             self.banner = Some(fill(self.fmt.s.err_other, &[("error", e)]));
         }
@@ -342,6 +349,7 @@ impl eframe::App for OxycatApp {
         egui::Panel::bottom("status").show(ui, |ui| match self.tab {
             Tab::Search => self.search_status(ui),
             Tab::Folders => self.folders_status(ui),
+            Tab::Catalogs => self.catalogs_status(ui),
         });
         if self.settings.catalogs_collapsed {
             let width = self.compact_width(ui);
@@ -375,11 +383,15 @@ impl eframe::App for OxycatApp {
                 if tab.clicked() {
                     self.tab = Tab::Folders;
                 }
+                if ui.selectable_label(self.tab == Tab::Catalogs, s.tab_catalogs).clicked() {
+                    self.tab = Tab::Catalogs;
+                }
             });
             ui.separator();
             match self.tab {
                 Tab::Search => self.search_ui(ui),
                 Tab::Folders => self.folders_ui(ui),
+                Tab::Catalogs => self.catalogs_ui(ui),
             }
             // Once the field is drawn: on the pass of a click elsewhere, it gives up the focus when drawn.
             if search_clicked {

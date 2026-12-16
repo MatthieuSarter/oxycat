@@ -20,6 +20,15 @@ pub fn children(conn: &Connection, parent: Option<i64>) -> rusqlite::Result<Vec<
     stmt.query_map([parent], entry_from_row)?.collect()
 }
 
+/// Every entry of a catalog, in no particular order.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn all_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
+    let mut stmt = conn.prepare(&format!("SELECT {ENTRY_COLUMNS} FROM entries"))?;
+    stmt.query_map([], entry_from_row)?.collect()
+}
+
 /// The chain of folders from the top of the source down to `id` (inclusive).
 ///
 /// # Errors

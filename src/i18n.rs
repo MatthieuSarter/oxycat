@@ -170,6 +170,7 @@ pub struct Strings {
     // Search tab.
     pub tab_search: &'static str,
     pub tab_folders: &'static str,
+    pub tab_catalogs: &'static str,
     pub search_hint: &'static str,
     pub options: &'static str,
     pub search: &'static str,
@@ -264,6 +265,31 @@ pub struct Strings {
     pub about_text: &'static str,
     pub license: &'static str,
     pub version: &'static str,
+
+    // Catalogs tab and comparison.
+    pub col_files_size: &'static str,
+    pub total: &'static str,
+    pub filesystem: &'static str,
+    pub compare: &'static str,
+    pub compare_hint: &'static str,
+    /// Placeholder: `{n}`.
+    pub catalogs_count: &'static str,
+    pub back_to_catalogs: &'static str,
+    /// Placeholder: `{names}`.
+    pub comparing: &'static str,
+    pub diff_dates: &'static str,
+    pub diff_ignore_sizes: &'static str,
+    pub compare_again: &'static str,
+    pub diff_none: &'static str,
+    pub diff_stale: &'static str,
+    /// Placeholders: `{n}`, `{total}`.
+    pub diff_loading: &'static str,
+    /// Placeholders: `{n}`, `{folders}`, `{time}`.
+    pub diff_status: &'static str,
+    /// Placeholder: `{error}`.
+    pub diff_failed: &'static str,
+    pub diff_missing: &'static str,
+    pub diff_folder: &'static str,
 }
 
 /// French strings.
@@ -327,6 +353,7 @@ pub static FR: Strings = Strings {
     entries_skipped: "{n} illisibles",
     tab_search: "🔎 Recherche",
     tab_folders: "Dossiers",
+    tab_catalogs: "🖴 Catalogues",
     search_hint: "Partie du nom ; | marque le début ou la fin, un seul *",
     options: "Options",
     search: "Rechercher",
@@ -407,6 +434,25 @@ pub static FR: Strings = Strings {
     about_text: "Catalogue vos supports de stockage pour y chercher même débranchés.",
     license: "Licence",
     version: "Version",
+
+    col_files_size: "Taille des fichiers",
+    total: "Capacité",
+    filesystem: "Système de fichiers",
+    compare: "Comparer",
+    compare_hint: "Sélectionnez au moins deux catalogues (Ctrl+clic)",
+    catalogs_count: "{n} catalogues",
+    back_to_catalogs: "⬅ Catalogues",
+    comparing: "Comparaison : {names}",
+    diff_dates: "Comparer aussi les dates",
+    diff_ignore_sizes: "Ignorer les tailles",
+    compare_again: "Comparer à nouveau",
+    diff_none: "Aucune différence",
+    diff_stale: "Un catalogue comparé a changé depuis : comparez à nouveau.",
+    diff_loading: "Chargement des catalogues… {n}/{total}",
+    diff_status: "{n} différences · {folders} dossiers avec des différences · comparé en {time}",
+    diff_failed: "Comparaison impossible : {error}",
+    diff_missing: "Absent",
+    diff_folder: "Dossier",
 };
 
 /// English strings.
@@ -470,6 +516,7 @@ pub static EN: Strings = Strings {
     entries_skipped: "{n} unreadable",
     tab_search: "🔎 Search",
     tab_folders: "Folders",
+    tab_catalogs: "🖴 Catalogs",
     search_hint: "Part of the name; | marks start or end, a single *",
     options: "Options",
     search: "Search",
@@ -550,6 +597,25 @@ pub static EN: Strings = Strings {
     about_text: "Catalogs your storage media so you can search them even when unplugged.",
     license: "License",
     version: "Version",
+
+    col_files_size: "Files size",
+    total: "Capacity",
+    filesystem: "Filesystem",
+    compare: "Compare",
+    compare_hint: "Select at least two catalogs (Ctrl+click)",
+    catalogs_count: "{n} catalogs",
+    back_to_catalogs: "⬅ Catalogs",
+    comparing: "Comparing: {names}",
+    diff_dates: "Compare dates too",
+    diff_ignore_sizes: "Ignore sizes",
+    compare_again: "Compare again",
+    diff_none: "No difference",
+    diff_stale: "A compared catalog changed since: compare again.",
+    diff_loading: "Loading catalogs… {n}/{total}",
+    diff_status: "{n} differences · {folders} folders with differences · compared in {time}",
+    diff_failed: "Comparison failed: {error}",
+    diff_missing: "Missing",
+    diff_folder: "Folder",
 };
 
 /// Spanish strings.
@@ -613,6 +679,7 @@ pub static ES: Strings = Strings {
     entries_skipped: "{n} ilegibles",
     tab_search: "🔎 Búsqueda",
     tab_folders: "Carpetas",
+    tab_catalogs: "🖴 Catálogos",
     search_hint: "Parte del nombre; | marca inicio o fin, un solo *",
     options: "Opciones",
     search: "Buscar",
@@ -693,6 +760,25 @@ pub static ES: Strings = Strings {
     about_text: "Cataloga sus soportes de almacenamiento para buscar en ellos incluso desconectados.",
     license: "Licencia",
     version: "Versión",
+
+    col_files_size: "Tamaño de los archivos",
+    total: "Capacidad",
+    filesystem: "Sistema de archivos",
+    compare: "Comparar",
+    compare_hint: "Seleccione al menos dos catálogos (Ctrl+clic)",
+    catalogs_count: "{n} catálogos",
+    back_to_catalogs: "⬅ Catálogos",
+    comparing: "Comparación: {names}",
+    diff_dates: "Comparar también las fechas",
+    diff_ignore_sizes: "Ignorar los tamaños",
+    compare_again: "Comparar de nuevo",
+    diff_none: "Ninguna diferencia",
+    diff_stale: "Un catálogo comparado ha cambiado desde entonces: compare de nuevo.",
+    diff_loading: "Cargando los catálogos… {n}/{total}",
+    diff_status: "{n} diferencias · {folders} carpetas con diferencias · comparado en {time}",
+    diff_failed: "Comparación imposible: {error}",
+    diff_missing: "Ausente",
+    diff_folder: "Carpeta",
 };
 
 /// The strings of a language.

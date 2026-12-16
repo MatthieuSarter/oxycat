@@ -2,6 +2,7 @@
 
 pub mod catalog;
 pub mod cli;
+pub mod compare;
 pub mod config;
 pub mod core;
 pub mod crash;

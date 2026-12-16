@@ -152,7 +152,12 @@ decision): all media will be re-cataloged.
 - Settings: hit limit, default ignore patterns, date display format, thousands separator. Persisted (§6.3).
 - About window: version, EUPL-1.2 license, link to the repository.
 
-### 5.6 Command line
+### 5.6 Catalogs tab
+
+- A table of the catalogs, and the comparison of several of them by path: see
+  [2026-12-16-catalogs-tab-diff-design.md](2026-12-16-catalogs-tab-diff-design.md).
+
+### 5.7 Command line
 
 - `oxycat catalog <path> --name <name> [--comment <text>] [--archive|--no-archive] [--ignore <patterns>]` creates or
   refreshes a catalog without the GUI, for scheduled runs (Windows Task Scheduler, cron). Same refresh/overwrite rules

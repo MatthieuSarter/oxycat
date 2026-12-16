@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::diff::DiffOptions;
 use crate::i18n::Lang;
 
 /// Name of the settings file, stored in the catalog directory.
@@ -55,6 +56,8 @@ pub struct Settings {
     pub group_identical: bool,
     /// Whether the share column relates sizes to the parent folder instead of the catalog.
     pub share_of_parent: bool,
+    /// What comparing catalogs looks at besides presence (`[diff]` table).
+    pub diff: DiffOptions,
 }
 
 impl Default for Settings {
@@ -69,6 +72,7 @@ impl Default for Settings {
             catalogs_collapsed: false,
             group_identical: true,
             share_of_parent: false,
+            diff: DiffOptions::default(),
         }
     }
 }
@@ -109,6 +113,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{SETTINGS_FILE, Settings, ThemeChoice, load_settings, resolve_catalog_dir, save_settings};
+    use crate::core::diff::DiffOptions;
     use crate::i18n::Lang;
 
     const EXE: &str = "/opt/oxycat";
@@ -164,6 +169,17 @@ mod tests {
     }
 
     #[test]
+    fn diff_settings_default() {
+        assert_eq!(Settings::default().diff, DiffOptions { sizes: true, dates: false });
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join(SETTINGS_FILE), "theme = \"dark\"\n").unwrap();
+        let (settings, _) = load_settings(tmp.path());
+        assert_eq!(settings.diff, DiffOptions { sizes: true, dates: false });
+        std::fs::write(tmp.path().join(SETTINGS_FILE), "[diff]\ndates = true\n").unwrap();
+        assert_eq!(load_settings(tmp.path()).0.diff, DiffOptions { sizes: true, dates: true });
+    }
+
+    #[test]
     fn roundtrip() {
         let tmp = tempfile::tempdir().unwrap();
         let settings = Settings {
@@ -176,6 +192,7 @@ mod tests {
             catalogs_collapsed: true,
             group_identical: false,
             share_of_parent: true,
+            diff: DiffOptions { sizes: false, dates: true },
         };
         save_settings(tmp.path(), &settings).unwrap();
         assert_eq!(load_settings(tmp.path()), (settings, None));

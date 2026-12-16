@@ -156,11 +156,11 @@ fn folders_tab_follows_catalog_clicks_and_panel_collapses() {
     harness.get_all_by_label("◀").next().unwrap().click();
     harness.run_steps(2);
     assert!(harness.state().settings.catalogs_collapsed);
-    assert!(harness.query_by_label("Catalogs").is_none());
+    assert!(harness.query_by_role_and_label(Role::Label, "Catalogs").is_none());
     assert!(harness.query_by_label("Alpha").is_some());
     harness.get_all_by_label("▶").next().unwrap().click();
     harness.run_steps(2);
-    assert!(harness.query_by_label("Catalogs").is_some());
+    assert!(harness.query_by_role_and_label(Role::Label, "Catalogs").is_some());
 }
 
 #[test]

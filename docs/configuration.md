@@ -32,6 +32,8 @@ defaults are used (the file is not overwritten until a setting is changed).
 | `thousands_separator` | *(language default)* | separator used between digit groups, e.g. `" "` |
 | `catalogs_collapsed` | `false` | catalog panel collapsed to the bare list |
 | `group_identical` | `true` | search results identical but for their volume shown as one row |
+| `[diff]` `sizes` | `true` | comparing catalogs reports files of different sizes |
+| `[diff]` `dates` | `false` | comparing catalogs reports files whose dates are more than 2 s apart |
 
 Language defaults: French and Spanish show dates as `%d/%m/%Y %H:%M`, English as `%Y-%m-%d %H:%M`; thousands are
 separated by a narrow space in French, `,` in English and `.` in Spanish.
