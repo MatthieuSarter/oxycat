@@ -341,3 +341,28 @@ fn folders_columns_can_be_hidden() {
     // The name column cannot be hidden.
     assert!(harness.get_by_role_and_label(Role::CheckBox, "Name").accesskit_node().is_disabled());
 }
+
+#[test]
+fn folders_tab_follows_a_refresh() {
+    use crate::catalog::scan::{ScanControl, ScanOptions, catalog};
+    let (tmp, info) = catalog_of("B1", &[("keep.txt", Some(1)), ("sync.ffs_db", Some(1)), ("d/a.txt", Some(1))]);
+    let dir = CatalogDir::new(tmp.path().to_path_buf());
+    let mut harness = harness(dir.clone());
+    harness.run_steps(2);
+    harness.state_mut().open_folder(&info.file, None, None);
+    harness.run_steps(2);
+    assert!(shows(&harness, "sync.ffs_db"));
+    // Refreshing rebuilds the catalog (new entry ids): the tab shows the new content from the top.
+    std::thread::sleep(Duration::from_millis(20));
+    let opts = ScanOptions { name: "B1".to_owned(), ignore: Some("^/sync.ffs_*".to_owned()), ..ScanOptions::default() };
+    catalog(&dir, &tmp.path().join("src"), &opts, &ScanControl::default()).unwrap();
+    harness.state_mut().reload();
+    harness.run_steps(2);
+    assert!(!shows(&harness, "sync.ffs_db"));
+    assert!(shows(&harness, "keep.txt"));
+    // A deleted catalog leaves the tab empty.
+    std::fs::remove_file(&info.file).unwrap();
+    harness.state_mut().reload();
+    harness.run_steps(2);
+    assert!(!shows(&harness, "keep.txt"));
+}

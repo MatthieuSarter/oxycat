@@ -189,6 +189,25 @@ impl OxycatApp {
         if self.selected.as_ref().is_some_and(|f| !present.contains(f)) {
             self.selected = None;
         }
+        self.reload_folders();
+    }
+
+    /// Shows the new content of the catalog in the Folders tab once it was refreshed, from the top: a refresh rebuilds
+    /// the database, so entry ids change. Empties the tab when that catalog is gone.
+    fn reload_folders(&mut self) {
+        let Some(shown) = &self.folders.catalog else {
+            return;
+        };
+        match self.listing.catalogs.iter().find(|c| c.file == shown.file) {
+            Some(info) if info.modified != shown.modified => {
+                let info = info.clone();
+                if let Err(e) = self.folders.load(info, None, None) {
+                    self.banner = Some(fill(self.fmt.s.err_other, &[("error", &format!("{e:#}"))]));
+                }
+            }
+            Some(_) => {}
+            None => self.folders = FoldersTab::empty(),
+        }
     }
 
     /// Reloads when files were added, removed or changed in the catalog directory (checked every 2 s).
