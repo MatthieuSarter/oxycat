@@ -27,7 +27,7 @@ defaults are used (the file is not overwritten until a setting is changed).
 | `theme` | `"auto"` | `"light"`, `"dark"` or `"auto"` (follow the operating system) |
 | `language` | *(OS locale)* | `"fr"`, `"en"` or `"es"`; when absent, French or Spanish OS locales select those languages, anything else English |
 | `hit_limit` | `10000` | maximum number of search results |
-| `default_ignore` | `""` | ignore patterns proposed when cataloging, e.g. `"*.tmp; \\Temp*"` (see the user guide) |
+| `default_ignore` | `""` | ignore patterns proposed when cataloging, e.g. `"*.tmp; /Temp"` (see the user guide) |
 | `date_format` | *(language default)* | [`strftime`-style format](https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html), e.g. `"%Y-%m-%d %H:%M"` |
 | `thousands_separator` | *(language default)* | separator used between digit groups, e.g. `" "` |
 | `catalogs_collapsed` | `false` | catalog panel collapsed to the bare list |

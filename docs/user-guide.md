@@ -27,8 +27,16 @@ catalog untouched.
 
 - **Archive** marks catalogs used as the reference by the *Archived* / *Not archived* search modes; it is proposed
   for removable media.
-- **Ignore** leaves entries out, Cathy style, `;`-separated: `*.tmp` ignores file names matching the pattern
-  (`*` and `?` wildcards, case-insensitive), `\Temp*` (leading backslash) ignores folders.
+- **Ignore** leaves files and folders out (an ignored folder with all its content). Patterns are `;`-separated and
+  case-insensitive, and match the entry's path inside the cataloged folder, written with `/` on every system (a `\`
+  in a pattern is read as `/` and stored that way):
+  - a pattern matches the end of the path: `*.tmp` ignores `/BD/x.tmp` but not `/BD/x.tmpl`; `/Temp` ignores a
+    `Temp` folder at any depth, not `/Temporary`; `Thumbs.db` also ignores `MyThumbs.db` (write `/Thumbs.db` for the
+    exact name);
+  - `^` anchors a pattern at the top of the cataloged folder: `^/sync.ffs_*` (or `^sync.ffs_*`) ignores
+    `/sync.ffs_db`, not `/BD/sync.ffs_db`;
+  - `*` matches any characters and `?` a single one, `/` included: `photos/*.jpg` also ignores
+    `/photos/2024/a.jpg`.
 - Using the name of a catalog made from **another medium or folder** asks before replacing it. A **preserved**
   catalog is never replaced nor refreshed.
 - **Refresh** (right-click on a catalog) re-scans the medium, found by its serial number even if it changed drive
@@ -186,7 +194,7 @@ Without arguments, `oxycat` opens its window. The `catalog` command creates or r
 window, for scripts and scheduled tasks:
 
 ```bash
-oxycat catalog E:\ --name B1 --comment "Blue USB disk" --archive --ignore "*.tmp; \Temp*"
+oxycat catalog E:\ --name B1 --comment "Blue USB disk" --archive --ignore "*.tmp; /Temp"
 ```
 
 | Argument / option | Meaning |

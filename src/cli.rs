@@ -45,7 +45,7 @@ pub struct CatalogArgs {
     /// Mark the catalog as not an archive.
     #[arg(long)]
     pub no_archive: bool,
-    /// Ignore patterns, e.g. "*.tmp; \Temp*" (default: those stored in the catalog on refresh, else
+    /// Ignore patterns, e.g. "*.tmp; /Temp; ^/sync.ffs_*" (default: those stored in the catalog on refresh, else
     /// `default_ignore` from `oxycat.toml`).
     #[arg(long)]
     pub ignore: Option<String>,

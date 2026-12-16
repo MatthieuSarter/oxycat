@@ -15,7 +15,7 @@ use walkdir::WalkDir;
 use super::schema;
 use super::store::{CatalogDir, CatalogInfo, ReplaceError};
 use crate::core::fold::fold;
-use crate::core::ignore::IgnoreRules;
+use crate::core::ignore::{IgnoreRules, normalize};
 use crate::core::locate::source_rel;
 use crate::core::model::Volume;
 use crate::core::refresh::{DecideError, WriteDecision, decide};
@@ -91,6 +91,7 @@ pub fn catalog(
 
     let kept = existing.filter(|_| decision == WriteDecision::Refresh);
     let ignore = opts.ignore.clone().or_else(|| kept.as_ref().map(|k| k.ignore.clone())).unwrap_or_default();
+    let ignore = normalize(&ignore);
     let tmp = dir.temp_path_for(&opts.name);
     let built = build(&tmp, &source, &IgnoreRules::parse(&ignore), ctl);
     let counts = match built {
@@ -166,10 +167,12 @@ fn build(tmp: &Path, source: &Path, ignore: &IgnoreRules, ctl: &ScanControl) -> 
             )
             .map_err(other)?;
         let mut dir_ids: HashMap<PathBuf, i64> = HashMap::new();
-        let walker =
-            WalkDir::new(source).follow_links(false).min_depth(1).into_iter().filter_entry(|e| {
-                !(e.file_type().is_dir() && ignore.is_ignored(&e.file_name().to_string_lossy(), true))
-            });
+        // An ignored folder is not walked into.
+        let walker = WalkDir::new(source).follow_links(false).min_depth(1).into_iter().filter_entry(|e| {
+            let rel = e.path().strip_prefix(source).unwrap_or(e.path());
+            let path: String = rel.components().flat_map(|c| ["/".into(), c.as_os_str().to_string_lossy()]).collect();
+            !ignore.is_ignored(&path)
+        });
         for item in walker {
             if ctl.cancel.load(Ordering::Relaxed) {
                 return Err(ScanError::Cancelled);
@@ -181,9 +184,6 @@ fn build(tmp: &Path, source: &Path, ignore: &IgnoreRules, ctl: &ScanControl) -> 
             };
             let is_dir = entry.file_type().is_dir();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if !is_dir && ignore.is_ignored(&name, false) {
-                continue;
-            }
             let parent_id = match entry.path().parent() {
                 Some(parent) if entry.depth() > 1 => match dir_ids.get(parent) {
                     Some(id) => Some(*id),
@@ -292,11 +292,30 @@ mod tests {
     #[test]
     fn ignore_rules_applied() {
         let f = fixture();
-        let o = ScanOptions { ignore: Some(r"*.tmp;\Temp*".to_owned()), ..opts("T") };
+        let o = ScanOptions { ignore: Some(r"*.tmp;\Temp".to_owned()), ..opts("T") };
         let info = catalog(&f.dir, &f.src, &o, &ScanControl::default()).unwrap();
         let all = names(&info.file);
         assert!(all.iter().all(|(n, _, _)| n != "x.tmp" && n != "temp" && n != "a.txt"), "{all:?}");
-        assert_eq!(info.volume.ignore, r"*.tmp;\Temp*");
+        // Stored with `/`, like paths.
+        assert_eq!(info.volume.ignore, "*.tmp;/Temp");
+    }
+
+    #[test]
+    fn anchored_ignore_only_applies_at_the_root() {
+        let f = fixture();
+        std::fs::write(f.src.join("sync.ffs_db"), b"x").unwrap();
+        std::fs::write(f.src.join("BD").join("sync.ffs_db"), b"x").unwrap();
+        let o = ScanOptions { ignore: Some("^/sync.ffs_*".to_owned()), ..opts("T") };
+        let info = catalog(&f.dir, &f.src, &o, &ScanControl::default()).unwrap();
+        let conn = open_read(&info.file).unwrap();
+        let roots: i64 = conn
+            .query_row("SELECT count(*) FROM entries WHERE name = 'sync.ffs_db' AND parent_id IS NULL", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let all: i64 =
+            conn.query_row("SELECT count(*) FROM entries WHERE name = 'sync.ffs_db'", [], |r| r.get(0)).unwrap();
+        assert_eq!((roots, all), (0, 1));
     }
 
     #[test]
@@ -408,7 +427,7 @@ mod tests {
     #[test]
     fn ignore_rules_do_not_apply_to_the_source_itself() {
         let f = fixture();
-        let o = ScanOptions { ignore: Some(r"\Temp*".to_owned()), ..opts("T") };
+        let o = ScanOptions { ignore: Some("^/Temp*".to_owned()), ..opts("T") };
         let info = catalog(&f.dir, &f.src.join("Temp"), &o, &ScanControl::default()).unwrap();
         assert_eq!(info.volume.file_count, 1);
     }

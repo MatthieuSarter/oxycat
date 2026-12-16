@@ -70,8 +70,11 @@ decision): all media will be re-cataloged.
 - **Add a catalog** from a drive, a sub-directory, or a UNC path; also by dropping a folder/drive onto the window.
   The add dialog proposes the volume label as the catalog name (editable), a comment, the "Archive" flag (pre-set
   from media type as Cathy does: removable → archive; **builder's call** on the exact heuristic), and ignore patterns.
-- **Ignore patterns**, Cathy syntax: `;`-separated; `*.tmp` matches file names, `\Temp*` (leading backslash) matches
-  directory names. Defaults come from settings.
+- **Ignore patterns**: `;`-separated, trimmed, case-insensitive, matched against the entry's path relative to the
+  cataloged folder, written with `/` whatever the system (`\` in a pattern is normalized to `/`, also in the stored
+  patterns). A pattern matches the end of that path and may start anywhere (`*.tmp` not `x.tmpl`; `/Temp` a `Temp`
+  folder at any depth, not `/Temporary`); `^` anchors it at the root (`^/sync.ffs_*`). `*` matches any run of
+  characters and `?` one character, `/` included. An ignored folder is ignored with its content. Defaults come from settings.
 - **Name uniqueness:** a catalog name maps to its file name. Adding a name that already exists asks for confirmation
   to overwrite, and is refused for a *preserved* catalog.
 - **Refresh** a catalog: re-scan its source. Only allowed when the medium is present with the same serial number
